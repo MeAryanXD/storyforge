@@ -12,15 +12,16 @@
       saves only the public download URL. If an upload fails, it quietly falls
       back to the inline photo so a writer never loses their profile.
 
-   The result is intentionally small: a 192px square at ~60–80 KB is plenty
-   for every avatar size on the site and keeps the Firestore free quota happy.
+   The result is intentionally small: a 160px square at roughly 20–30 KB is
+   plenty for every avatar size on the site and keeps the free Firestore quota
+   happy. Uploading a new photo is the only time a writer spends storage.
    ========================================================================== */
 
 import { firebaseConfig, storageEnabled } from './firebase-config.js';
 
 const SDK_VERSION = '10.12.5';
 const SDK_BASE = 'https://www.gstatic.com/firebasejs/' + SDK_VERSION;
-export const PHOTO_LIMIT = 64000;
+export const PHOTO_LIMIT = 32000;
 
 function loadImageFile(file) {
   return new Promise((resolve, reject) => {
@@ -65,7 +66,7 @@ export async function prepareProfilePhoto(file) {
   const side = Math.min(width, height);
   if (!side) throw new Error('That image could not be read.');
 
-  for (const size of [256, 224, 192, 160]) {
+  for (const size of [192, 160, 128]) {
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -76,7 +77,7 @@ export async function prepareProfilePhoto(file) {
     const sy = (height - side) / 2;
     ctx.drawImage(image, sx, sy, side, side, 0, 0, size, size);
 
-    for (const quality of [0.84, 0.74, 0.64]) {
+    for (const quality of [0.8, 0.7, 0.6]) {
       const dataUrl = canvas.toDataURL('image/jpeg', quality);
       if (dataUrl.length <= PHOTO_LIMIT) {
         return {

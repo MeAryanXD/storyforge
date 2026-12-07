@@ -62,7 +62,7 @@ service cloud.firestore {
         && validText(data.username, 3, 24)
         && data.usernameLower == data.username.lower()
         && (!('bio' in data) || (data.bio is string && data.bio.size() <= 280))
-        && (!('photo' in data) || (data.photo is string && data.photo.size() <= 200000))
+        && (!('photo' in data) || (data.photo is string && data.photo.size() <= 40000))
         && (!('instagram' in data) || (data.instagram is string && data.instagram.size() <= 30))
         && (!('linkedin' in data) || (data.linkedin is string && data.linkedin.size() <= 100))
         && (!('accent' in data) || validAccent(data.accent))

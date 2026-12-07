@@ -258,7 +258,7 @@ admin) and a threaded conversation underneath.
 The feed loads twelve posts at a time with a **Load more** button. Section shelves and profile
 shelves fetch only their own posts, and profiles are fetched only for the writers visible on screen.
 That keeps Firestore reads low on the free Spark plan. Profile photos made by the new pipeline are
-resized to a 192px square JPEG (target under 64 KB of text) instead of the old 200 KB ceiling.
+resized to a 160px square JPEG (target under 32 KB of text) instead of the old 200 KB ceiling.
 
 Posts are soft-deleted: the document keeps a `deletedAt` timestamp for backups and is hidden from
 every page, so a moderator cannot accidentally destroy a writer's words.
@@ -322,10 +322,33 @@ not sold as an anti-abuse guarantee.
 ### Free tier
 
 The Spark plan includes roughly 1 GiB of storage, 50k document reads and 20k writes per day. For a
-small writing community that is a lot of headroom. New profile photos are resized to a 192px square
-JPEG (target under 64 KB of text) so a profile document stays well under Firestore's 1 MiB limit. The
+small writing community that is a lot of headroom. New profile photos are resized to a 160px square
+JPEG (target under 32 KB of text) so a profile document stays well under Firestore's 1 MiB limit. The
 feed also loads a page at a time and only fetches the profiles it needs. If the site ever gets busy,
 Firebase shows usage in the console before anything is charged.
+
+### Quota guardrails
+
+These are the limits that keep the free plan comfortable:
+
+- **Firebase Storage is off by default.** `storageEnabled = false` in `firebase-config.js`, so profile
+  photos are stored as small data URLs inside the Firestore profile document. The Storage bucket is
+  not written to at all. Only turn it on if you later move to a paid plan.
+- **Photos are capped at 32,000 characters** (about 24 KB of JPEG after base64). A new upload tries
+  192px, 160px and 128px squares at decreasing quality until it fits, so detailed camera photos are
+  reduced instead of being rejected.
+- **The feed loads 12 posts per page.** Pressing **Load more** appends the next page. Author and
+  section shelves cap at 200 posts so a single page cannot pull the whole database.
+- **Profiles are fetched in batches of ten**, and only for the writers visible on screen. Comments are
+  fetched only on a post page, not on the feed.
+- **Counters use Firestore aggregation** (`getCountFromServer`), which is far cheaper than reading
+  every document to count it.
+- **Writes are small.** Votes change one map key plus the cached score. Edits and deletes touch only
+  the fields that changed; deletes are soft, so a post is hidden rather than copied anywhere.
+
+Rough storage math on Firestore's 1 GiB allowance: 24 KB per profile photo is roughly 40,000 profile
+photos, and a 20,000-character story is about 20 KB, so 1 GiB also holds tens of thousands of stories.
+Check **Firestore → Usage** and **Storage → Usage** in the Firebase console if you want to watch it.
 
 ### Discord backups
 
@@ -461,7 +484,7 @@ profiles/{uid}
   username       public display name
   usernameLower  lowercase username for uniqueness
   bio            optional string, at most 280 characters
-  photo          optional square JPEG data URL or Storage URL
+  photo          optional square JPEG data URL or Storage URL, at most 40,000 characters
   instagram      optional handle, at most 30 characters
   linkedin       optional handle, at most 100 characters
   accent         "violet" | "cyan" | "amber" | "rose" | "emerald" | "indigo"
@@ -567,7 +590,7 @@ Either way, the backend is the same Firebase project.
 - Titles: 3–120 characters. Posts: 10–20,000 characters. Bios: 280 characters.
 - Badge tiers: 10 / 50 / 100 / 150+ posts; owner and administrator badges are separate.
 - Social handles are optional and public; leave them blank for no icons.
-- Profile photos are resized in the browser to a 192px square JPEG and stored in the profile document by default.
+- Profile photos are resized in the browser to a 160px square JPEG and stored in the profile document by default.
 - Comments can be 1–2,000 characters; reports are private to the admins.
 - Post links look like `#/post/<id>` and can be shared anywhere.
 - Sessions survive reloads via Firebase Authentication; logging out clears them everywhere.

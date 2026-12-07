@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Storyforge â€” front-end app
+   Storyforge — front-end app
    Vanilla HTML + CSS + JS. On load it picks a backend: Firebase
    (accounts + Firestore) when firebase-config.js is filled in, the local
    Python server when it answers, otherwise a setup guide. No fake storage.
@@ -200,14 +200,14 @@ import {
           h: '3. Your account',
           p: [
             'You are responsible for keeping your password private and for activity on your account. Storyforge never sees or stores your password in plain text; authentication is handled by Firebase Authentication.',
-            'Usernames are first-come. The owner account MeAryanXD is reserved for the siteâ€™s developer. Do not attempt to take over, phish or disrupt another writerâ€™s account.',
+            'Usernames are first-come. The owner account MeAryanXD is reserved for the site’s developer. Do not attempt to take over, phish or disrupt another writer’s account.',
           ],
         },
         {
           h: '4. Your writing',
           p: [
             'You keep ownership of the words, poems and ideas you publish. By posting, you give Storyforge permission to display your content on the site and to store it in Firebase so other readers can see it.',
-            'You confirm that the work is yours, that you have permission to share it, and that any fan work credits the world it belongs to. Do not upload other peopleâ€™s work as your own.',
+            'You confirm that the work is yours, that you have permission to share it, and that any fan work credits the world it belongs to. Do not upload other people’s work as your own.',
             'Posts and profiles are public. Do not include private information you would not want a stranger to read. You are responsible for the Instagram or LinkedIn handles you add to your profile.',
           ],
         },
@@ -229,7 +229,7 @@ import {
         {
           h: '7. Third-party services',
           p: [
-            'Accounts and data are handled by Firebase Authentication and Cloud Firestore, which are provided by Google. Your use of those services is also subject to Googleâ€™s terms and privacy policy.',
+            'Accounts and data are handled by Firebase Authentication and Cloud Firestore, which are provided by Google. Your use of those services is also subject to Google’s terms and privacy policy.',
             'The site may link to Instagram, LinkedIn or other external sites. Storyforge does not control those sites and is not responsible for their content.',
           ],
         },
@@ -490,7 +490,7 @@ import {
     const label = founder ? (compact ? 'Owner' : 'Owner &amp; Dev') : (compact ? 'Admin' : 'Administrator');
     const title = founder
       ? 'Owner &amp; developer of Storyforge'
-      : 'Administrator of Storyforge â€” same moderation powers as the owner';
+      : 'Administrator of Storyforge — same moderation powers as the owner';
     return (
       '<span class="badge badge-owner' + (compact ? ' badge-compact' : '') +
       '" title="' + title + '">' +
@@ -537,7 +537,7 @@ import {
   }
 
   function avatarButtonHtml(name, size, extraClass) {
-    const label = 'View @' + name + 'â€™s profile';
+    const label = 'View @' + name + '’s profile';
     return (
       '<button type="button" class="avatar-btn ' + (extraClass || '') +
       '" data-action="open-profile" data-username="' + esc(name) +
@@ -550,7 +550,7 @@ import {
   function authorButtonHtml(name) {
     return (
       '<button type="button" class="author author-btn" data-action="open-profile" data-username="' +
-      esc(name) + '" title="View @' + esc(name) + 'â€™s profile">@' + esc(name) + '</button>'
+      esc(name) + '" title="View @' + esc(name) + '’s profile">@' + esc(name) + '</button>'
     );
   }
 
@@ -629,7 +629,7 @@ import {
 
   const excerpt = (body) => {
     const clean = String(body || '').replace(/\s+/g, ' ').trim();
-    return clean.length > 230 ? clean.slice(0, 230).replace(/\s+\S*$/, '') + 'â€¦' : clean;
+    return clean.length > 230 ? clean.slice(0, 230).replace(/\s+\S*$/, '') + '…' : clean;
   };
 
   function timeAgo(iso) {
@@ -657,7 +657,7 @@ import {
      ------------------------------------------------------------------------ */
 
   const SETUP_MESSAGE =
-    'Storyforge has no database yet. Add your Firebase config to firebase-config.js â€” see README.md.';
+    'Storyforge has no database yet. Add your Firebase config to firebase-config.js — see README.md.';
 
   let cloud = null;
 
@@ -1293,30 +1293,30 @@ import {
     renderSidebar();
     renderStatusBanner();
 
-    let title = 'Storyforge â€” a home for imagined worlds';
+    let title = 'Storyforge — a home for imagined worlds';
     let description = 'Storyforge is a community for poetry, reimagined game endings, original stories and creation ideas. Join, write, and find your people.';
     if (state.page && LEGAL_PAGES[state.page]) {
-      title = LEGAL_PAGES[state.page].title + ' â€” Storyforge';
+      title = LEGAL_PAGES[state.page].title + ' — Storyforge';
       description = LEGAL_PAGES[state.page].intro;
     } else if (state.postViewId) {
       const view = state.postView;
       if (view && view.post) {
-        title = view.post.title + ' â€” Storyforge';
+        title = view.post.title + ' — Storyforge';
         description = excerpt(view.post.body) || description;
       } else {
-        title = 'Story â€” Storyforge';
+        title = 'Story — Storyforge';
       }
     } else if (state.profileView) {
       const name = activeProfileName();
       title = name && name !== 'me'
-        ? '@' + name + ' â€” Storyforge'
-        : 'My profile â€” Storyforge';
+        ? '@' + name + ' — Storyforge'
+        : 'My profile — Storyforge';
       const profile = activeProfile();
       if (profile && profile.bio) description = profile.bio;
     } else if (state.mine) {
-      title = 'My shelf â€” Storyforge';
+      title = 'My shelf — Storyforge';
     } else if (state.section !== 'all') {
-      title = SECTION_MAP[state.section].name + ' â€” Storyforge';
+      title = SECTION_MAP[state.section].name + ' — Storyforge';
       description = SECTION_MAP[state.section].tagline + '. ' + description;
     }
 
@@ -1546,7 +1546,7 @@ import {
 
     if (query) {
       title = 'Nothing matches that search';
-      text = 'No titles, lines or writers matched â€œ' + esc(query) + 'â€. Try a shorter search.';
+      text = 'No titles, lines or writers matched “' + esc(query) + '”. Try a shorter search.';
       action = '<button type="button" class="btn btn-ghost" data-action="clear-search">Clear search</button>';
     } else if (state.profileView) {
       const profile = activeProfile();
@@ -1556,7 +1556,7 @@ import {
       );
       title = self ? 'Your page is still blank' : 'No stories yet';
       text = self
-        ? 'You have not published anything yet. The first line is the hardest â€” and the most fun.'
+        ? 'You have not published anything yet. The first line is the hardest — and the most fun.'
         : '@' + (profile ? profile.username : 'this writer') + ' has not published a piece yet.';
       action = self
         ? '<button type="button" class="btn btn-primary" data-action="compose">Write your first post</button>'
@@ -1894,7 +1894,7 @@ import {
     if (!state.user) {
       return (
         '<div class="comment-gate">' +
-          '<p>Join the conversation â€” log in to leave a reply.</p>' +
+          '<p>Join the conversation — log in to leave a reply.</p>' +
           '<button type="button" class="btn btn-primary" data-action="login">Log in</button>' +
         '</div>'
       );
@@ -1918,7 +1918,7 @@ import {
             ' <button type="button" class="link-btn" data-action="cancel-reply">Cancel</button></div>'
           : '') +
         '<label class="sr-only" for="comment-body">Your comment</label>' +
-        '<textarea id="comment-body" name="body" rows="3" maxlength="2000" placeholder="Add to the conversationâ€¦" required></textarea>' +
+        '<textarea id="comment-body" name="body" rows="3" maxlength="2000" placeholder="Add to the conversation…" required></textarea>' +
         '<div class="comment-form-foot">' +
           '<span class="comment-hint">' + ICONS.shield + ' Be generous. Inkwell reads along.</span>' +
           '<button type="submit" class="btn btn-primary">Comment</button>' +
@@ -2284,7 +2284,7 @@ import {
         '<p class="eyebrow small">Report</p>' +
         '<h2>Tell the moderators</h2>' +
         '<p class="modal-sub">Reporting a ' + esc(type) + (author ? ' by @' + esc(author) : '') +
-          '. Reports are private â€” only the admins can read them.</p>' +
+          '. Reports are private — only the admins can read them.</p>' +
         '<label>Reason' +
           '<select name="reason">' +
             ['Harassment or bullying', 'Hate speech', 'Explicit content', 'Spam or scam', 'Something else']
@@ -2339,7 +2339,7 @@ import {
           '<span class="time">' + timeAgo(report.createdAt) + '</span>' +
         '</div>' +
         (report.details ? '<p class="report-details">' + esc(report.details) + '</p>' : '') +
-        '<p class="report-meta">Reported by @' + esc(report.reporter) + ' Â· status: ' + esc(report.status) + '</p>' +
+        '<p class="report-meta">Reported by @' + esc(report.reporter) + ' · status: ' + esc(report.status) + '</p>' +
         '<div class="report-actions">' +
           (link ? '<a class="btn btn-ghost btn-sm" href="' + link + '">Open post</a>' : '') +
           (report.status === 'open'
@@ -2358,7 +2358,7 @@ import {
       '<p class="eyebrow small">Admin</p>' +
       '<h2>Moderation queue</h2>' +
       '<p class="modal-sub">Reports from the community. Only ' + esc(ADMIN_USERNAMES.join(' and ')) + ' can see this.</p>' +
-      '<div id="moderation-list" class="moderation-list"><p class="comments-empty">Loading reportsâ€¦</p></div>',
+      '<div id="moderation-list" class="moderation-list"><p class="comments-empty">Loading reports…</p></div>',
       { className: 'modal-moderation' }
     );
     const list = panel.querySelector('#moderation-list');
@@ -2473,7 +2473,7 @@ import {
       } else if (state.postsHasMore) {
         text = count + '+ pieces loaded';
       }
-      if (state.query.trim()) text += ' Â· matching â€œ' + state.query.trim() + 'â€';
+      if (state.query.trim()) text += ' · matching “' + state.query.trim() + '”';
       if (state.loadError) text = state.loadError;
       sub.textContent = text;
     }
@@ -2507,7 +2507,7 @@ import {
       (state.postsHasMore && !state.query.trim()
         ? '<div class="load-more-wrap"><button type="button" class="btn btn-ghost load-more" data-action="load-more"' +
           (state.loadingMore ? ' disabled aria-busy="true"' : '') + '>' +
-          (state.loadingMore ? 'Loading moreâ€¦' : 'Load more stories') + '</button></div>'
+          (state.loadingMore ? 'Loading more…' : 'Load more stories') + '</button></div>'
         : '');
   }
 
@@ -2604,7 +2604,7 @@ import {
               '</li>'
           )
           .join('')
-      : '<li class="voice-name">No voices yet â€” yours could be first.</li>';
+      : '<li class="voice-name">No voices yet — yours could be first.</li>';
 
     const cta = state.user
       ? '<div class="sidebar-cta">' +
@@ -2810,7 +2810,7 @@ import {
       '<div class="empty setup-card">' +
         '<span class="empty-icon">' + ICONS.info + '</span>' +
         '<h3>Connect the forge</h3>' +
-        '<p>GitHub Pages can host the site, but it cannot hold accounts or stories. Storyforge uses a free Firebase project for that â€” and no password ever lands in your repository.</p>' +
+        '<p>GitHub Pages can host the site, but it cannot hold accounts or stories. Storyforge uses a free Firebase project for that — and no password ever lands in your repository.</p>' +
         '<button type="button" class="btn btn-primary" data-action="setup">Open the setup guide</button>' +
       '</div>'
     );
@@ -2847,7 +2847,7 @@ import {
         '<li><span class="about-num">3</span><div><h4>Put it on the right shelf</h4><p>Poetry, fan fiction, original stories, creation ideas. Pick the section that fits and tag the vibe in your title.</p></div></li>' +
         '<li><span class="about-num">4</span><div><h4>No harassment, spam or stolen work</h4><p>Post only what you wrote or have permission to share. Accounts that hurt people get removed.</p></div></li>' +
       '</ol>' +
-      '<p class="about-foot">Built as a fan project with plain HTML, CSS and JavaScript. Accounts and stories are stored in Firebase â€” never in this repository â€” and passwords are handled by Firebase Authentication.</p>',
+      '<p class="about-foot">Built as a fan project with plain HTML, CSS and JavaScript. Accounts and stories are stored in Firebase — never in this repository — and passwords are handled by Firebase Authentication.</p>',
       { className: 'modal-about' }
     );
   }
@@ -3049,7 +3049,7 @@ import {
               '<input type="file" id="photo-input" accept="image/*" hidden>' +
             '</label>' +
             '<button type="button" class="btn btn-ghost" id="photo-remove">Remove</button>' +
-            '<p class="photo-hint">Cropped square and resized in your browser. Stored in your profile document â€” no paid storage bucket needed.</p>' +
+            '<p class="photo-hint">Cropped square and resized in your browser. Stored in your profile document — no paid storage bucket needed.</p>' +
           '</div>' +
         '</div>' +
         '<label>Bio <span class="label-note">up to ' + BIO_LIMIT + ' characters</span>' +
@@ -3237,14 +3237,14 @@ import {
         '<h2>Verify your email</h2>' +
         '<p class="modal-sub">' +
           (email
-            ? 'We sent a verification link to <strong>' + esc(email) + '</strong>. Open it, then come back and tap â€œIâ€™ve verifiedâ€.'
+            ? 'We sent a verification link to <strong>' + esc(email) + '</strong>. Open it, then come back and tap “I’ve verified”.'
             : 'Add an email address to your account, then verify it before publishing.') +
         '</p>' +
         '<p class="form-note">You can browse and set up your profile while you wait. Publishing unlocks after verification. Check your spam folder if the message has not arrived.</p>' +
         '<p class="form-error" id="verify-error" role="alert"></p>' +
         '<div class="settings-foot">' +
           '<button type="button" class="btn btn-primary" id="verify-resend">' + ICONS.mail + ' Resend email</button>' +
-          '<button type="button" class="btn btn-ghost" id="verify-check">' + ICONS.check + ' Iâ€™ve verified</button>' +
+          '<button type="button" class="btn btn-ghost" id="verify-check">' + ICONS.check + ' I’ve verified</button>' +
         '</div>' +
       '</div>',
       { className: 'modal-settings' }
@@ -3390,7 +3390,7 @@ import {
             ? 'This account was created before email signup, so it uses an internal address that cannot receive mail. Add your real email below. Firebase will send a confirmation link to it; click that link to finish the change, then refresh this page and sign in with the new address instead of your username.'
             : accountEmail
               ? 'This is the address you sign in with and where verification and password-reset links are sent. ' +
-                (user.emailVerified ? 'It is verified.' : 'It is not verified yet â€” check your inbox for the link.') +
+                (user.emailVerified ? 'It is verified.' : 'It is not verified yet — check your inbox for the link.') +
                 ' To change it, enter the new address below. Firebase will send a confirmation link to the new inbox; your current email stays active until you click it. Refresh this page after confirming.'
               : 'Add a real email so you can verify the account and reset your password.') + '</p>' +
           (needsVerification()
@@ -3598,10 +3598,10 @@ import {
           ).join('') +
         '</fieldset>' +
         '<label>Title' +
-          '<input name="title" minlength="3" maxlength="120" placeholder="Give it a title worth clickingâ€¦" required>' +
+          '<input name="title" minlength="3" maxlength="120" placeholder="Give it a title worth clicking…" required>' +
         '</label>' +
         '<label>Your writing' +
-          '<textarea name="body" minlength="10" maxlength="20000" placeholder="Start anywhere. A line, a scene, a whole worldâ€¦" required></textarea>' +
+          '<textarea name="body" minlength="10" maxlength="20000" placeholder="Start anywhere. A line, a scene, a whole world…" required></textarea>' +
         '</label>' +
         '<div class="scan-card" id="scan-card" data-tone="idle">' +
           '<span class="scan-icon">' + ICONS.shield + '</span>' +
