@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Storyforge — Firebase Storage rules (only used when storageEnabled = true)
+//
+// Publish with: Firebase console → Storage → Rules, or `firebase deploy --only storage`.
+// Each writer may write only their own avatar; everyone may read it.
+// Keep the size limit small so the free allowance lasts.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /profiles/{uid}/avatar.jpg {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 200000
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

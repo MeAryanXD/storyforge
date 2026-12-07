@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 MeAryanXD
+Copyright (c) 2026 MeAryanXD and Storyforge contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +19,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--------------------------------------------------------------------------
+Note on user content
+
+This licence covers the Storyforge software (HTML, CSS, JavaScript, rules,
+scripts and documentation). It does not claim ownership of poems, stories,
+fan fiction or ideas that writers publish through Storyforge. Each writer
+keeps the copyright in their own work, as described in the Terms & Conditions.

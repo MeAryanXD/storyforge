@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080a13">
+  <meta name="description" content="Storyforge is a community for poetry, reimagined game endings, original stories and creation ideas. Join, write, and find your people.">
+  <meta property="og:site_name" content="Storyforge">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Storyforge — a home for imagined worlds">
+  <meta property="og:description" content="A small corner of the internet for poets, game-ending rewriters, storytellers and worldbuilders.">
+  <meta property="og:url" content="https://storyforge.app/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Storyforge — a home for imagined worlds">
+  <meta name="twitter:description" content="A small corner of the internet for poets, game-ending rewriters, storytellers and worldbuilders.">
+  <link rel="canonical" href="https://storyforge.app/">
+  <title>Storyforge — a home for imagined worlds</title>
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="favicon.svg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="is-loading">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+
+  <!-- ambient background -->
+  <div class="bg" aria-hidden="true">
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+    <div class="orb orb-c"></div>
+    <div class="bg-grid"></div>
+    <div class="bg-vignette"></div>
+  </div>
+
+  <div class="demo-banner" id="status-banner" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+    <span class="banner-text"></span>
+    <button type="button" class="demo-close" id="banner-dismiss" aria-label="Dismiss this notice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#/" aria-label="Storyforge home">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/>
+            <path d="M16 8 2 22"/>
+            <path d="M17.5 15H9"/>
+          </svg>
+        </span>
+        <span class="brand-text">storyforge<span class="brand-dot">.</span></span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary">
+        <a href="#/" class="nav-link" data-nav="feed">Feed</a>
+        <a href="#/mine" class="nav-link" data-nav="mine">My shelf</a>
+        <a href="#/me" class="nav-link" data-nav="profile">Profile</a>
+        <button type="button" class="nav-link" data-action="about">House rules</button>
+      </nav>
+
+      <div class="header-actions">
+        <div id="auth-area" class="auth-area"></div>
+        <button type="button" class="btn btn-primary" data-action="compose" id="compose-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Write</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" id="hero">
+      <div class="hero-inner">
+        <p class="eyebrow"><span class="eyebrow-dot"></span>A community for the written word</p>
+        <h1 class="hero-title">Every ending deserves<br> a <em>second draft.</em></h1>
+        <p class="hero-sub">
+          A small corner of the internet for poets, game-ending rewriters, storytellers and
+          worldbuilders. Share what you make. Find people who get it.
+        </p>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-primary btn-lg" data-action="compose">
+            Start writing
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+          <a class="btn btn-ghost btn-lg" href="#sections">Explore the sections</a>
+        </div>
+        <dl class="hero-stats" id="hero-stats">
+          <div><dt>Stories</dt><dd>6</dd></div>
+          <div><dt>Voices</dt><dd>6</dd></div>
+          <div><dt>Upvotes</dt><dd>21</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <div class="shell">
+      <section class="section-bar-wrap" id="sections" aria-label="Sections">
+        <div class="section-bar" id="section-bar"></div>
+      </section>
+
+      <section class="profile-view" id="profile-view" hidden></section>
+      <section class="page-view" id="page-view" hidden></section>
+      <section class="post-view" id="post-view" hidden></section>
+
+      <div class="layout">
+        <section class="feed-wrap" aria-labelledby="feed-title">
+          <div class="feed-head">
+            <div class="feed-heading">
+              <p class="eyebrow small">The forge</p>
+              <h2 id="feed-title">Fresh from the community</h2>
+              <p class="feed-sub" id="feed-sub">Loading stories…</p>
+            </div>
+            <div class="feed-tools">
+              <label class="search">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                <input id="search" type="search" placeholder="Search titles, lines, writers…" autocomplete="off" aria-label="Search posts">
+              </label>
+              <div class="segmented" id="sort-toggle" role="group" aria-label="Sort posts">
+                <button type="button" data-action="sort" data-sort="new" aria-pressed="true">New</button>
+                <button type="button" data-action="sort" data-sort="top" aria-pressed="false">Top</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="feed" id="feed" aria-live="polite"></div>
+        </section>
+
+        <aside class="sidebar" aria-label="Community details">
+          <div class="sidebar-inner" id="sidebar"></div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-mark small">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></svg>
+        </span>
+        <div>
+          <p class="footer-name">storyforge<span class="brand-dot">.</span></p>
+          <p class="footer-tag">Made of HTML, CSS, JavaScript and too many feelings.</p>
+        </div>
+      </div>
+      <p class="footer-meta">Accounts live in Firebase Authentication · stories live in Cloud Firestore.</p>
+      <nav class="footer-links" aria-label="Legal">
+        <a href="#/terms">Terms &amp; Conditions</a>
+        <a href="#/privacy">Privacy Policy</a>
+        <button type="button" class="footer-link-btn" data-action="about">House rules</button>
+      </nav>
+    </div>
+  </footer>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Storyforge needs JavaScript for accounts, stories and the community feed. Please enable it and reload.</div>
+  </noscript>
+
+  <button type="button" class="fab" id="fab" data-action="compose" aria-label="Write a new post">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+
+  <script type="module" src="cloud.js"></script>
+  <script type="module" src="app.js"></script>
+  <script>
+    /* If the modules cannot load (wrong folder, file://, or a 404), say so
+       instead of leaving a silent, static-looking page. */
+    (function () {
+      function showStartupHelp() {
+        var banner = document.getElementById('status-banner');
+        var text = banner && banner.querySelector('.banner-text');
+        if (!banner || !text || !document.body.classList.contains('is-loading')) return;
+        banner.dataset.tone = 'error';
+        banner.dataset.startupHelp = 'true';
+        text.textContent =
+          'Storyforge could not start. Open this page from your GitHub Pages address or a local server — not by double-clicking the file. Check that index.html, app.js and cloud.js are in the same folder.';
+        banner.hidden = false;
+        var close = document.getElementById('banner-dismiss');
+        if (close) {
+          close.addEventListener('click', function () {
+            banner.hidden = true;
+          });
+        }
+      }
+
+      Array.prototype.forEach.call(
+        document.querySelectorAll('script[type="module"]'),
+        function (tag) {
+          tag.addEventListener('error', showStartupHelp);
+        }
+      );
+
+      window.addEventListener('load', function () {
+        window.setTimeout(showStartupHelp, 10000);
+      });
+
+      document.addEventListener('storyforge:ready', function () {
+        var banner = document.getElementById('status-banner');
+        if (banner && banner.dataset.startupHelp === 'true') banner.hidden = true;
+      });
+    })();
+  </script>
+</body>
+</html>

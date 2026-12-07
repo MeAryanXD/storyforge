@@ -1,0 +1,34 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      "storage.rules",
+      "server.py",
+      "README.md",
+      "backup/**",
+      "backups/**",
+      "tools/**",
+      ".github/**",
+      "data/**",
+      ".env",
+      ".env.*",
+      "*.local.json",
+      "**/.*",
+      "**/__pycache__/**"
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(js|css)",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600" }]
+      }
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  }
+}
