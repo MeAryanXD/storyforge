@@ -3307,6 +3307,96 @@ code {
   color: var(--text);
 }
 
+/* Footer social row */
+
+.footer-social {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 28px 34px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.social-pill {
+  --social-accent: #a78bfa;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.028);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.24s var(--ease),
+    border-color 0.24s var(--ease),
+    background 0.24s var(--ease),
+    color 0.24s var(--ease),
+    box-shadow 0.24s var(--ease);
+}
+
+.social-pill svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--social-accent);
+  transition: transform 0.24s var(--ease);
+}
+
+.social-pill-label {
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+
+.social-pill-handle {
+  color: var(--dim);
+  font-weight: 500;
+  transition: color 0.24s var(--ease);
+}
+
+.social-instagram { --social-accent: #f472b6; }
+.social-linkedin { --social-accent: #60a5fa; }
+.social-discord { --social-accent: #8b95ff; }
+
+.social-pill:hover,
+.social-pill:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--social-accent);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  box-shadow: 0 12px 26px -16px var(--social-accent);
+}
+
+.social-pill:hover svg,
+.social-pill:focus-visible svg {
+  transform: scale(1.14);
+}
+
+.social-pill:hover .social-pill-handle,
+.social-pill:focus-visible .social-pill-handle {
+  color: var(--text);
+}
+
+.social-pill:focus-visible {
+  outline: 2px solid var(--social-accent);
+  outline-offset: 3px;
+}
+
+.social-pill:active {
+  transform: translateY(0) scale(0.97);
+}
+
 /* Profile view */
 
 .profile-view,
@@ -4933,6 +5023,21 @@ code {
 
   .signature-name {
     font-size: 14px;
+  }
+
+  .footer-social {
+    padding: 0 18px 30px;
+    gap: 8px;
+  }
+
+  .social-pill {
+    padding: 8px 12px;
+    font-size: 11.5px;
+  }
+
+  .social-instagram .social-pill-label,
+  .social-linkedin .social-pill-label {
+    display: none;
   }
 }
 

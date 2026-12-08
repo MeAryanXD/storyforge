@@ -367,6 +367,8 @@ import {
     profileByUid: {},
     profileByName: {},
     stats: { posts: 0, profiles: 0 },
+    statsFetchedAt: 0,
+    feedMarkup: '',
     profileView: null,
     postViewId: null,
     postView: null,
@@ -1372,15 +1374,25 @@ import {
     await ensureProfilesForPosts(result.posts);
   }
 
-  async function loadStats() {
+  async function loadStats(options) {
+    const force = Boolean(options && options.force);
+    const now = Date.now();
+    // Stats are decorative. Reuse a recent answer instead of reading Firestore
+    // again on every navigation.
+    if (!force && state.statsFetchedAt && now - state.statsFetchedAt < 120000) return false;
     try {
       const stats = await Store.stats();
-      state.stats = {
+      const next = {
         posts: Number(stats.posts) || 0,
         profiles: Number(stats.profiles) || 0,
       };
+      const changed = next.posts !== state.stats.posts || next.profiles !== state.stats.profiles;
+      state.stats = next;
+      state.statsFetchedAt = now;
+      return changed;
     } catch (error) {
       /* stats are decorative; never block the feed */
+      return false;
     }
   }
 
@@ -1430,10 +1442,13 @@ import {
       } catch (error) {
         state.loadError = error.message;
       }
-      loadStats().then(() => render());
     }
 
     state.ready = true;
+
+    // Paint once with the route data we just loaded. Stats then update their
+    // own small surfaces instead of triggering a second full render.
+    render();
 
     if (state.backend === 'firebase' && cloud) {
       cloud.onChange((user) => {
@@ -1455,7 +1470,12 @@ import {
       });
     }
 
-    render();
+    if (state.backend !== 'none') {
+      loadStats().then((changed) => {
+        if (changed) renderStatsSurfaces();
+      });
+    }
+
     scheduleActivityBadge();
     document.body.classList.remove('is-loading');
     document.dispatchEvent(new Event('storyforge:ready'));
@@ -1582,6 +1602,12 @@ import {
 
     document.title = title;
     setMeta(title, description);
+  }
+
+  /** Refresh only the small surfaces that show community totals. */
+  function renderStatsSurfaces() {
+    renderHero();
+    renderSidebar();
   }
 
   function setMeta(title, description) {
@@ -3132,8 +3158,17 @@ import {
   function renderFeed() {
     const feed = $('#feed');
     if (!feed) return;
+
+    // Avoid rebuilding identical cards. Replacing innerHTML restarts every
+    // card animation, which is what made navigation feel like a double load.
+    const paint = (markup) => {
+      if (state.feedMarkup === markup) return;
+      state.feedMarkup = markup;
+      feed.innerHTML = markup;
+    };
+
     if (state.postViewId) {
-      feed.innerHTML = '';
+      paint('');
       return;
     }
 
@@ -3146,14 +3181,14 @@ import {
     if (state.backend === 'none') {
       if (title) title.textContent = 'Connect the forge';
       if (sub) sub.textContent = 'One setup step left before stories can be saved.';
-      feed.innerHTML = setupCard();
+      paint(setupCard());
       return;
     }
 
     if (state.mine && !state.user) {
       if (title) title.textContent = 'Your shelf';
       if (sub) sub.textContent = 'Log in to keep your stories together.';
-      feed.innerHTML =
+      paint(
         '<div class="empty">' +
           '<span class="empty-icon">' + ICONS.bookmark + '</span>' +
           '<h3>Your shelf is private until you sign in</h3>' +
@@ -3162,7 +3197,8 @@ import {
             '<button type="button" class="btn btn-primary" data-action="login">Log in</button>' +
             '<button type="button" class="btn btn-ghost" data-action="signup">Join the forge</button>' +
           '</div>' +
-        '</div>';
+        '</div>'
+      );
       return;
     }
 
@@ -3171,7 +3207,7 @@ import {
       if (sub) sub.textContent = profileName === 'me'
         ? 'Sign in to open your Storyforge profile.'
         : 'No writer named @' + profileName + ' has published here.';
-      feed.innerHTML = '';
+      paint('');
       return;
     }
 
@@ -3206,32 +3242,35 @@ import {
     });
 
     if (!state.ready) {
-      feed.innerHTML = skeletonCard() + skeletonCard() + skeletonCard();
+      paint(skeletonCard() + skeletonCard() + skeletonCard());
       return;
     }
 
     if (state.loadError && !state.posts.length) {
-      feed.innerHTML =
+      paint(
         '<div class="empty">' +
           '<span class="empty-icon">' + ICONS.alert + '</span>' +
           '<h3>Could not load the feed</h3>' +
           '<p>' + esc(state.loadError) + '</p>' +
           '<button type="button" class="btn btn-ghost" data-action="retry">Try again</button>' +
-        '</div>';
+        '</div>'
+      );
       return;
     }
 
     if (!list.length) {
-      feed.innerHTML = emptyState();
+      paint(emptyState());
       return;
     }
 
-    feed.innerHTML = list.map(postCard).join('') +
-      (state.postsHasMore && !state.query.trim()
-        ? '<div class="load-more-wrap"><button type="button" class="btn btn-ghost load-more" data-action="load-more"' +
-          (state.loadingMore ? ' disabled aria-busy="true"' : '') + '>' +
-          (state.loadingMore ? 'Loading more…' : 'Load more stories') + '</button></div>'
-        : '');
+    paint(
+      list.map(postCard).join('') +
+        (state.postsHasMore && !state.query.trim()
+          ? '<div class="load-more-wrap"><button type="button" class="btn btn-ghost load-more" data-action="load-more"' +
+            (state.loadingMore ? ' disabled aria-busy="true"' : '') + '>' +
+            (state.loadingMore ? 'Loading more…' : 'Load more stories') + '</button></div>'
+          : '')
+    );
   }
 
   function badgeChasePanel() {
@@ -3458,7 +3497,9 @@ import {
     if (state.ready) {
       await loadRouteData();
       render();
-      loadStats().then(() => render());
+      loadStats().then((changed) => {
+        if (changed) renderStatsSurfaces();
+      });
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -3649,7 +3690,10 @@ import {
       closeModal();
       try {
         await loadRouteData();
-        loadStats().then(() => render());
+        render();
+        loadStats({ force: Boolean(isSignup) }).then((changed) => {
+          if (changed) renderStatsSurfaces();
+        });
       } catch (error) {
         /* the feed can still render with what we have */
       }
@@ -3663,8 +3707,6 @@ import {
         openProfile(user.username);
       } else {
         toast('Welcome back, @' + user.username + '.', 'success');
-        if (state.profileView) render();
-        else render();
       }
       window.setTimeout(() => {
         if (!state.profileView) {
@@ -4489,6 +4531,46 @@ import {
     return (state.postView && state.postView.comments || []).find((comment) => comment.id === id) || null;
   }
 
+  /** Update just the vote buttons instead of rebuilding the whole feed. */
+  function refreshVoteSurfaces(id) {
+    const post = state.posts.find((entry) => entry.id === id) ||
+      (state.postView && state.postView.post && state.postView.post.id === id ? state.postView.post : null);
+    if (!post) return;
+
+    const voted = myVoteFor(post) === 1;
+    const score = scoreOf(post);
+
+    $$('[data-action="vote"]').forEach((button) => {
+      if (button.dataset.id !== id) return;
+      button.setAttribute('aria-pressed', String(voted));
+
+      if (button.classList.contains('vote-btn')) {
+        button.classList.toggle('is-voted', voted);
+        const scoreEl = button.parentElement && button.parentElement.querySelector('.score');
+        if (scoreEl) {
+          scoreEl.textContent = String(score);
+          scoreEl.setAttribute('aria-label', score + ' upvotes');
+        }
+        return;
+      }
+
+      button.classList.toggle('btn-primary', voted);
+      button.classList.toggle('btn-ghost', !voted);
+      const spans = button.querySelectorAll('span');
+      if (spans.length) spans[0].textContent = voted ? 'Upvoted' : 'Upvote';
+      if (spans.length > 1) spans[spans.length - 1].textContent = String(score);
+    });
+
+    $$('.btn-activity').forEach((button) => {
+      if (button.dataset.id !== id) return;
+      const count = button.querySelector('.activity-count');
+      if (count && state.postView && state.postView.post && state.postView.post.id === id) {
+        const replies = (state.postView.comments || []).filter((comment) => !comment.deletedAt).length;
+        count.textContent = String(score + replies);
+      }
+    });
+  }
+
   async function handleVote(id, section) {
     const post = state.posts.find((entry) => entry.id === id) ||
       (state.postView && state.postView.post && state.postView.post.id === id ? state.postView.post : null);
@@ -4508,9 +4590,8 @@ import {
       if (index !== -1) state.posts[index] = { ...state.posts[index], ...updated };
       if (state.postView && state.postView.post && state.postView.post.id === id) {
         state.postView.post = { ...state.postView.post, ...updated };
-        renderPostView();
       }
-      renderFeed();
+      refreshVoteSurfaces(id);
       renderSidebar();
       renderHero();
       toast(next === 1 ? 'Upvoted. Thanks for the lift.' : 'Upvote removed.', 'success');
@@ -4559,7 +4640,9 @@ import {
         await loadPosts({ reset: true });
         render();
       }
-      loadStats().then(() => render());
+      loadStats({ force: true }).then((changed) => {
+        if (changed) renderStatsSurfaces();
+      });
     } catch (error) {
       toast(error.message || 'Could not delete that post.', 'error');
     }

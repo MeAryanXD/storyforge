@@ -14,12 +14,18 @@ rules_version = '2';
 //   • A vote can only add or remove the voter's own entry, with value 1.
 //   • A profile can only be written by its own account, with sane field sizes,
 //     and a username can only be claimed once.
-//   • Reports are private: only the admin accounts may list or resolve them.
+//   • Reports are private: only the owner accounts may list or resolve them.
 //   • Passwords never appear here — Firebase Authentication owns them.
 //
-// Admins are recognised by their public profile name, not by an email address:
+// Latest additions in this version:
+//   • posts.game — optional game/fandom tag (max 60 characters) on create/edit
+//   • Permanent delete for posts and comments (no soft-deleted leftovers)
+//   • Owner purge support for legacy documents that still have deletedAt
+//   • Both owner usernames have the same full powers
+//
+// Owners are recognised by their public profile name, not by an email address:
 //   MeAryanXD  — owner & developer
-//   pratyaksh0422 — administrator with the same powers
+//   pratyaksh0422 — owner with the same powers
 // Keeping this in one function means badges and moderation stay in sync even
 // if an admin changes their email address.
 // ===========================================================================
@@ -110,7 +116,7 @@ service cloud.firestore {
         && request.resource.data.score is int
         && request.resource.data.score >= 0;
 
-      // The author or an admin may edit the writing, keeping votes intact.
+      // The author or an owner may edit the writing, keeping votes intact.
       allow update: if signedIn()
         && (resource.data.authorUid == request.auth.uid || isOwner())
         && !('deletedAt' in resource.data)
@@ -147,7 +153,7 @@ service cloud.firestore {
         && validProfileFields(request.resource.data)
         && request.resource.data.usernameLower == request.resource.data.username.lower();
 
-      // Admins may correct a writer's post count after removing a post.
+      // Owners may correct a writer's post count after removing a post.
       allow update: if isOwner()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['postCount'])
         && request.resource.data.postCount is int

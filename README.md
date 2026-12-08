@@ -268,7 +268,8 @@ header drops secondary labels, and `env(safe-area-inset-*)` keeps the bar clear 
 indicators. All motion is transform/opacity based, with staggered cards, smooth modal transitions and
 a `prefers-reduced-motion` switch that turns animation off for anyone who asks for it.
 The footer signature — **Stay Updated ~MeAryanXD** — is rendered in the display face with an
-animated gold-violet-cyan gradient, a softly pulsing live dot and a floating tilde.
+animated gold-violet-cyan gradient, a softly pulsing live dot and a floating tilde. Below it, a
+social row links to Instagram, LinkedIn and the owner's Discord profile (`mearyanxd`).
 
 ### Game tags and search
 
@@ -378,7 +379,10 @@ These are the limits that keep the free plan comfortable:
 - **Profiles are fetched in batches of ten**, and only for the writers visible on screen. Comments are
   fetched only on a post page, not on the feed.
 - **Counters use Firestore aggregation** (`getCountFromServer`), which is far cheaper than reading
-  every document to count it.
+  every document to count it. They are cached for two minutes and refresh only the hero and sidebar,
+  so they never trigger a second full feed render.
+- **Each route paints once.** Route data loads before a single render, and unchanged feed markup is
+  skipped, so card entry animations do not replay when you navigate or vote.
 - **Writes are small.** Votes change one map key plus the cached score. Edits touch only the fields
   that changed, and deleting a story removes its document and comments instead of keeping a hidden
   copy forever.
