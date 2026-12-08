@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#080a13">
   <meta name="description" content="Storyforge is a community for poetry, reimagined game endings, original stories and creation ideas. Join, write, and find your people.">
   <meta property="og:site_name" content="Storyforge">
@@ -26,6 +26,7 @@
   <link rel="preconnect" href="https://firestore.googleapis.com">
   <link rel="preconnect" href="https://identitytoolkit.googleapis.com">
   <link rel="modulepreload" href="cloud.js">
+  <link rel="modulepreload" href="games.js">
   <link rel="modulepreload" href="moderation.js">
   <link rel="modulepreload" href="media.js">
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -82,6 +83,31 @@
     </div>
   </header>
 
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <a href="#/" class="mobile-nav-link" data-nav="feed">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 21V12h6v9"/></svg>
+      <span>Feed</span>
+    </a>
+    <a href="#/mine" class="mobile-nav-link" data-nav="mine">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+      <span>Shelf</span>
+    </a>
+    <button type="button" class="mobile-nav-write" data-action="compose" aria-label="Write a new post">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button type="button" class="mobile-nav-link" data-action="notifications" aria-label="Activity">
+      <span class="mobile-nav-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="notify-dot" id="mobile-activity-dot" hidden></span>
+      </span>
+      <span>Activity</span>
+    </button>
+    <a href="#/me" class="mobile-nav-link" data-nav="profile">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      <span>Profile</span>
+    </a>
+  </nav>
+
   <main id="main" tabindex="-1">
     <section class="hero" id="hero">
       <div class="hero-inner">
@@ -126,7 +152,7 @@
             <div class="feed-tools">
               <label class="search">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-                <input id="search" type="search" placeholder="Search titles, lines, writers…" autocomplete="off" aria-label="Search posts">
+                <input id="search" type="search" placeholder="Search titles, lines, writers, games…" autocomplete="off" aria-label="Search posts, writers and games">
               </label>
               <div class="segmented" id="sort-toggle" role="group" aria-label="Sort posts">
                 <button type="button" data-action="sort" data-sort="new" aria-pressed="true">New</button>
@@ -162,6 +188,17 @@
         <a href="#/privacy">Privacy Policy</a>
         <button type="button" class="footer-link-btn" data-action="about">House rules</button>
       </nav>
+    </div>
+    <div class="footer-signature">
+      <span class="signature-line" aria-hidden="true"></span>
+      <p class="signature-copy">
+        <span class="signature-crown" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l4 3 5-7 5 7 4-3-2 11H5L3 8Z"/><path d="M6 21h12"/></svg>
+        </span>
+        <span class="signature-beacon" aria-hidden="true"></span>
+        <span class="signature-words">Stay Updated <span class="signature-tilde" aria-hidden="true">~</span><a class="signature-name" href="#/u/MeAryanXD">MeAryanXD</a></span>
+      </p>
+      <span class="signature-line" aria-hidden="true"></span>
     </div>
   </footer>
 

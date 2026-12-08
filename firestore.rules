@@ -10,7 +10,7 @@ rules_version = '2';
 //   • Anyone can read stories, comments and public profiles (public community).
 //   • Only signed-in users with a verified email (or a grandfathered legacy
 //     account) can publish, comment or report.
-//   • A post can be edited or soft-deleted by its author, or by an admin.
+//   • A post can be edited or permanently deleted by its author, or by an owner.
 //   • A vote can only add or remove the voter's own entry, with value 1.
 //   • A profile can only be written by its own account, with sane field sizes,
 //     and a username can only be claimed once.
@@ -85,12 +85,14 @@ service cloud.firestore {
         && verifiedOrLegacy()
         && request.resource.data.keys().hasOnly(
              ['section', 'title', 'body', 'author', 'authorUid', 'createdAt', 'votes',
-              'score', 'instagram', 'linkedin'])
+              'score', 'game', 'instagram', 'linkedin'])
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.author == profileName()
         && validSection(request.resource.data.section)
         && validText(request.resource.data.title, 3, 120)
         && validText(request.resource.data.body, 10, 20000)
+        && (!('game' in request.resource.data)
+             || validContact(request.resource.data.game, 60))
         && (!('instagram' in request.resource.data)
              || validContact(request.resource.data.instagram, 30))
         && (!('linkedin' in request.resource.data)
@@ -113,23 +115,20 @@ service cloud.firestore {
         && (resource.data.authorUid == request.auth.uid || isOwner())
         && !('deletedAt' in resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
-             ['title', 'body', 'section', 'instagram', 'linkedin', 'editedAt'])
+             ['title', 'body', 'section', 'game', 'instagram', 'linkedin', 'editedAt'])
         && validSection(request.resource.data.section)
         && validText(request.resource.data.title, 3, 120)
         && validText(request.resource.data.body, 10, 20000)
+        && (!('game' in request.resource.data)
+             || validContact(request.resource.data.game, 60))
         && (!('instagram' in request.resource.data)
              || validContact(request.resource.data.instagram, 30))
         && (!('linkedin' in request.resource.data)
              || validContact(request.resource.data.linkedin, 100))
         && request.resource.data.editedAt is timestamp;
 
-      // Soft delete keeps the document for backups but hides it everywhere.
-      allow update: if signedIn()
-        && (resource.data.authorUid == request.auth.uid || isOwner())
-        && !('deletedAt' in resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt'])
-        && request.resource.data.deletedAt is timestamp;
-
+      // Deleting removes the document for good. The old soft-delete update
+      // path is gone; leftovers from it are cleaned with the owner purge tool.
       allow delete: if signedIn()
         && (resource.data.authorUid == request.auth.uid || isOwner());
     }
@@ -179,30 +178,37 @@ service cloud.firestore {
       allow create: if signedIn()
         && verifiedOrLegacy()
         && request.resource.data.keys().hasOnly(
-             ['postId', 'parentId', 'body', 'author', 'authorUid', 'createdAt'])
+             ['postId', 'parentId', 'body', 'author', 'authorUid',
+              'postAuthorUid', 'parentAuthorUid', 'notifyUids', 'createdAt'])
         && request.resource.data.authorUid == request.auth.uid
         && request.resource.data.author == profileName()
         && validText(request.resource.data.postId, 1, 200)
         && (!('parentId' in request.resource.data)
              || request.resource.data.parentId == null
              || validText(request.resource.data.parentId, 1, 200))
+        && (!('postAuthorUid' in request.resource.data)
+             || request.resource.data.postAuthorUid == ''
+             || validText(request.resource.data.postAuthorUid, 1, 200))
+        && (!('parentAuthorUid' in request.resource.data)
+             || request.resource.data.parentAuthorUid == ''
+             || validText(request.resource.data.parentAuthorUid, 1, 200))
+        && (!('notifyUids' in request.resource.data)
+             || (request.resource.data.notifyUids is list
+                 && request.resource.data.notifyUids.size() <= 3))
         && validText(request.resource.data.body, 1, 2000)
         && request.resource.data.createdAt is timestamp;
 
       allow update: if signedIn()
         && (resource.data.authorUid == request.auth.uid || isOwner())
         && !('deletedAt' in resource.data)
-        && (
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'editedAt'])
-            && validText(request.resource.data.body, 1, 2000)
-            && request.resource.data.editedAt is timestamp)
-          ||
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt'])
-            && request.resource.data.deletedAt is timestamp)
-        );
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'editedAt'])
+        && validText(request.resource.data.body, 1, 2000)
+        && request.resource.data.editedAt is timestamp;
 
       allow delete: if signedIn()
-        && (resource.data.authorUid == request.auth.uid || isOwner());
+        && (resource.data.authorUid == request.auth.uid
+            || resource.data.postAuthorUid == request.auth.uid
+            || isOwner());
     }
 
     // ---- private moderation queue --------------------------------------

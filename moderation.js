@@ -18,25 +18,79 @@ const SEVERE_WORDS = [
   'blowjob', 'handjob', 'cum', 'cumming', 'orgy', 'orgasm', 'penis', 'vagina',
   'dildo', 'masturbate', 'masturbation', 'rape', 'raped', 'raping', 'rapist',
   'incest', 'pedophile', 'paedophile', 'pedo', 'loli', 'onlyfans', 'squirt',
+  'sexting', 'sexcam', 'camgirl', 'camsex', 'nudes', 'escort', 'prostitute',
   // hateful language and harassment
   'nigger', 'nigga', 'faggot', 'fags', 'retard', 'tranny', 'kike', 'spic',
-  'chink', 'wetback', 'coon', 'gook', 'raghead', 'towelhead',
-  // threats
-  'kys',
+  'chink', 'wetback', 'coon', 'gook', 'raghead', 'towelhead', 'cunt',
+  'subhuman', 'vermin', 'mongoloid', 'trannie', 'shemale',
+  // threats / encouragement of harm
+  'kys', 'kms', 'doxx', 'dox', 'swatting', 'grooming',
 ];
 
 const SEVERE_PHRASES = [
   ['kill', 'yourself'],
   ['kill', 'yourselves'],
   ['go', 'die'],
+  ['go', 'kill', 'yourself'],
+  ['i', 'will', 'kill', 'you'],
+  ['i', 'will', 'hurt', 'you'],
+  ['i', 'will', 'find', 'you'],
+  ['you', 'deserve', 'to', 'die'],
+  ['you', 'should', 'die'],
+  ['hope', 'you', 'die'],
+  ['watch', 'your', 'back'],
+  ['i', 'know', 'where', 'you', 'live'],
 ];
 
 const MILD_WORDS = [
   'fuck', 'motherfuck', 'shit', 'bullshit', 'bitch', 'bastard', 'ass',
   'asses', 'asshole', 'arse', 'arsehole', 'dick', 'crap', 'damn', 'dammit',
   'piss', 'pissed', 'slut', 'whore', 'douche', 'douchebag', 'bollocks',
-  'bugger', 'wanker', 'twat', 'prick',
+  'bugger', 'wanker', 'twat', 'prick', 'dickhead', 'shithead', 'fuckface',
+  'jackass', 'moron', 'idiot', 'stupid',
 ];
+
+/* Spam signals. Ads are scored rather than banned on a single word, so a story
+   that merely mentions money or followers still gets published. A promotional
+   link plus an ad phrase, two links, two strong ad phrases or a cluster of
+   weaker signals together are treated as spam. */
+const HARD_SPAM_PHRASES = [
+  'buy now', 'buy followers', 'free followers', 'free crypto',
+  'crypto giveaway', 'make money fast', 'earn money online',
+  'guaranteed income', 'double your money', 'claim your prize',
+  'you have won', 'hot singles', 'link in bio', 'follow for follow',
+  'sub4sub', 'follow4follow', 'telegram channel', 'casino bonus',
+  'adult content', 'viagra', 'cialis',
+];
+
+const SPAM_PHRASES = [
+  'click here', 'dm me', 'direct message me', 'check out my page',
+  'check out my profile', 'check my page', 'check my profile',
+  'visit my page', 'visit my profile', 'subscribe to my channel',
+  'like and subscribe', 'limited offer', 'promo code', 'discount code',
+  'use code', 'whatsapp me', 'join my group', 'investment opportunity',
+  'betting tips', 'meet singles', 'loan approved', 'free giveaway',
+  'passive income', 'get rich quick', 'quit your job', 'sign up now',
+  'order now', 'shop now', 'link below', 'link in comments', 'cash app',
+  'sex chat', 'hookup tonight', 'weight loss', 'diet pill',
+  'male enhancement', 'make money', 'earn money',
+];
+
+const SOFT_SPAM_PHRASES = [
+  'follow me', 'message me', 'check out my', 'subscribe to my',
+  'work from home', 'dm for', 'promo', 'giveaway', 'collab',
+  'no strings attached', 'single in your area', 'click the link',
+];
+
+const SPAM_WORDS = [
+  'viagra', 'cialis', 'casino', 'betting', 'airdrop', 'giveaway',
+  'follower', 'followers', 'subscriber', 'subscribers', 'sponsorship',
+  'promo', 'coupon', 'forex', 'airdrop',
+];
+
+const SPAM_LINK = /https?:\/\/|www\./gi;
+const SPAM_CONTACT = /\b(?:t\.me|wa\.me|telegram\.me|discord\.gg|linktr\.ee|bit\.ly|cash\.app|paypal\.me)\b/gi;
+const FLOODED_LETTERS = /([a-z])\1{7,}/gi;
 
 /* --------------------------------------------------------------------------
    Normalisation
@@ -118,6 +172,83 @@ function findMild(text) {
   return count;
 }
 
+/* Count how many times a phrase appears, allowing the same leetspeak and
+   suffix folding as the swear matcher. */
+function phraseCount(tokens, phrase) {
+  const target = canonical(phrase).split(' ').filter(Boolean);
+  if (!target.length || tokens.length < target.length) return 0;
+
+  let count = 0;
+  for (let i = 0; i <= tokens.length - target.length; i += 1) {
+    if (target.every((word, offset) => tokenMatches(tokens[i + offset], word))) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Spot advertising and link-spam drafts without punishing a story that merely
+ * mentions money, followers or a single reference link.
+ */
+function findSpam(title, body, surface) {
+  const raw = String(title == null ? '' : title) + '\n' + String(body == null ? '' : body);
+  const tokens = canonical(raw).split(' ').filter(Boolean);
+  const links =
+    (raw.match(SPAM_LINK) || []).length + (raw.match(SPAM_CONTACT) || []).length;
+
+  const hard = HARD_SPAM_PHRASES.filter((phrase) => phraseCount(tokens, phrase) > 0);
+
+  let strong = 0;
+  SPAM_PHRASES.forEach((phrase) => {
+    strong += Math.min(phraseCount(tokens, phrase), 2);
+  });
+
+  let soft = 0;
+  SOFT_SPAM_PHRASES.forEach((phrase) => {
+    soft += Math.min(phraseCount(tokens, phrase), 2);
+  });
+
+  const words = new Set();
+  tokens.forEach((token) => {
+    SPAM_WORDS.forEach((word) => {
+      if (tokenMatches(token, word)) words.add(word);
+    });
+  });
+
+  const flooded = (raw.match(FLOODED_LETTERS) || []).length;
+  const reasons = [];
+
+  if (hard.length) reasons.push('advertising phrases');
+  if (links >= 2) reasons.push('multiple promotional links');
+  if (links >= 1 && (strong >= 1 || soft >= 2 || words.size >= 2)) {
+    reasons.push('links beside promotional wording');
+  }
+  if (strong >= 2) reasons.push('advertising phrases');
+  if (strong >= 1 && words.size >= 2) reasons.push('promotional wording');
+  if (soft >= 3) reasons.push('repeated promotion');
+  if (words.size >= 4) reasons.push('promotional word cluster');
+  if (flooded >= 3) reasons.push('flooded text');
+
+  // A bio may link to a portfolio, shop or social profiles, so it gets a
+  // looser link rule while still refusing unmistakable ad copy.
+  const blocked =
+    surface === 'bio'
+      ? hard.length > 0 || strong >= 3 || words.size >= 4
+      : reasons.length > 0;
+
+  return {
+    blocked,
+    links,
+    hard,
+    strong,
+    soft,
+    words: Array.from(words),
+    flooded,
+    reasons,
+  };
+}
+
 /* --------------------------------------------------------------------------
    Masking
    -------------------------------------------------------------------------- */
@@ -156,13 +287,15 @@ export function soften(text) {
 /**
  * Review a draft.
  *
- * @param {{ title?: string, body?: string }} draft
+ * @param {{ title?: string, body?: string, surface?: 'post'|'bio' }} draft
  * @returns {{
  *   blocked: boolean,
  *   changed: boolean,
  *   mildCount: number,
  *   severe: string[],
  *   severeFields: string[],
+ *   spamBlocked: boolean,
+ *   spamReasons: string[],
  *   cleanTitle: string,
  *   cleanBody: string
  * }}
@@ -171,6 +304,7 @@ export function reviewContent(draft) {
   const source = draft || {};
   const title = String(source.title == null ? '' : source.title);
   const body = String(source.body == null ? '' : source.body);
+  const surface = source.surface === 'bio' ? 'bio' : 'post';
 
   const severeTitle = findSevere(title);
   const severeBody = findSevere(body);
@@ -179,13 +313,16 @@ export function reviewContent(draft) {
   if (severeBody.length) severeFields.push('body');
 
   const mildCount = findMild(title) + findMild(body);
+  const spam = findSpam(title, body, surface);
 
   return {
-    blocked: severeFields.length > 0,
+    blocked: severeFields.length > 0 || spam.blocked,
     changed: mildCount > 0,
     mildCount,
     severe: Array.from(new Set([].concat(severeTitle, severeBody))),
     severeFields,
+    spamBlocked: spam.blocked,
+    spamReasons: spam.reasons,
     cleanTitle: soften(title),
     cleanBody: soften(body),
   };
@@ -195,14 +332,21 @@ export function reviewContent(draft) {
 export function reviewMessage(result) {
   if (!result) return 'Inkwell is reading along.';
   if (result.blocked) {
-    const where =
-      result.severeFields.length === 2
-        ? 'title and writing'
-        : result.severeFields[0] || 'draft';
+    if (result.severeFields.length) {
+      const where =
+        result.severeFields.length === 2
+          ? 'title and writing'
+          : result.severeFields[0] || 'draft';
+      return (
+        'Inkwell found explicit, hateful or threatening wording in your ' +
+        where +
+        '. Storyforge is a friendly space — please rewrite that part.'
+      );
+    }
     return (
-      'Inkwell found explicit, hateful or threatening wording in your ' +
-      where +
-      '. Storyforge is a friendly space — please rewrite that part.'
+      'Inkwell thinks this reads like spam: promotional links or repeated ad ' +
+      'phrases. Storyforge is for stories, not advertisements — please remove ' +
+      'the promotion and try again.'
     );
   }
   if (result.changed) {
@@ -213,5 +357,5 @@ export function reviewMessage(result) {
       ' when you publish. The rest is welcome.'
     );
   }
-  return 'No swearing, slurs or explicit content found. You are good to publish.';
+  return 'No swearing, slurs, explicit content or spam found. You are good to publish.';
 }

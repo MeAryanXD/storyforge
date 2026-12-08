@@ -8,8 +8,8 @@ A small, modern community site for writers and game-ending daydreamers. Four roo
 - **Creation Ideas**
 
 Visitors create an account, publish in any room, upvote what they love, comment, and delete their own
-posts. **MeAryanXD** is the owner/developer and **pratyaksh0422** is an administrator; both can
-moderate any post or comment. Writers earn post-count badges, an optional filter bot keeps drafts
+posts. **MeAryanXD** is the founder/owner and **pratyaksh0422** is a co-owner; both carry the owner
+badge and can moderate any post or comment. Writers earn post-count badges, an optional filter bot keeps drafts
 friendly, and every account gets a public profile with a photo, bio, appearance accent and optional
 Instagram / LinkedIn links.
 
@@ -87,14 +87,14 @@ Those rules are the real security boundary. They allow:
 
 - anyone to read stories, comments and public profiles (it is a public community),
 - only signed-in users with a verified email (or a legacy internal account) to publish, comment or report,
-- the author — or an admin — to edit or soft-delete a post,
+- the author — or an owner — to edit or permanently delete a post,
 - only the voter to add or remove their own single upvote,
 - a profile to be written only by its own account, with sane field sizes,
 - one account per username, case-insensitively,
-- only the admin profiles (`MeAryanXD` and `pratyaksh0422`) to read and resolve the private reports queue.
+- only the owner profiles (`MeAryanXD` and `pratyaksh0422`) to read and resolve the private reports queue.
 
 If you already published older rules, paste the current file again: comments, reports, edits and
-soft deletes add new collections and checks.
+permanent deletes add new collections and checks.
 
 ### 5. Allow your domains
 
@@ -143,8 +143,9 @@ Reload in another browser: the post is there, because it lives in Firestore, not
 
 Before sharing the address, do these once:
 
-1. **Republish the Firestore rules** if you set them up earlier. Comments, reports, edits and soft
-   deletes added new collections and checks. Paste `firestore.rules` again and press **Publish**.
+1. **Republish the Firestore rules** if you set them up earlier. Comments, reports, edits and
+   permanent deletes added new collections and checks. Paste `firestore.rules` again and press
+   **Publish**.
 2. **Update the public URL.** `robots.txt`, `sitemap.xml`, the canonical link and the Open Graph
    URLs in `index.html` use `https://storyforge.app/` as a placeholder. Replace it with your real
    address (`https://<username>.github.io/<repo>/` or a custom domain) so search engines and link
@@ -157,14 +158,14 @@ Before sharing the address, do these once:
    sure publishing unlocks afterwards. If it lands in spam, add your sending domain to Firebase
    Authentication → Templates.
 
-### Admin accounts
+### Owner accounts
 
-Two account names are recognised as admins by their **public profile name**:
+Two account names are recognised as owners by their **public profile name**:
 
 | Username | Role | Badge |
 | --- | --- | --- |
-| `MeAryanXD` | Owner & developer | Gold **Owner & Dev** |
-| `pratyaksh0422` | Administrator | Gold **Administrator** |
+| `MeAryanXD` | Founder & developer | Gold **Owner & Dev** |
+| `pratyaksh0422` | Co-owner | Gold **Owner** |
 
 Both accounts get identical powers:
 
@@ -173,8 +174,8 @@ Both accounts get identical powers:
 - the ability to resolve or dismiss reports,
 - the same normal writing, voting and reward features as everyone else.
 
-The Firestore rules recognise admins by reading the public profile name, so the badge and the
-delete power stay in sync even if an admin later changes their email address. **Register
+The Firestore rules recognise owners by reading the public profile name, so the badge and the
+delete power stay in sync even if an owner later changes their email address. **Register
 `MeAryanXD` immediately after setup.** Usernames are first-come, so if somebody else claims it
 first, they become the owner. If that happens, remove the account and its `profiles` /
 `usernames` documents in the Firebase console, then register the name yourself. The same applies
@@ -234,8 +235,8 @@ Badges are based on how many posts an account has published:
 
 Only the highest earned writing badge is shown next to an author's name, and the **Badge chase**
 panel in the sidebar shows the logged-in writer's progress to the next tier. Earning a tier also
-unlocks a matching banner at the top of the profile, with its own colour and tagline. The owner and
-administrators get a separate gold badge, so the people running the community always stand out.
+unlocks a matching banner at the top of the profile, with its own colour and tagline. Both owners get
+a separate gold **Owner** badge, so the people running the community always stand out.
 A small `postCount` field is kept on each profile when a post is added or removed, so the badge stays
 correct even while the feed is paginated.
 
@@ -243,15 +244,43 @@ correct even while the feed is paginated.
 
 Every post now has a real permalink at `#/post/<id>` instead of opening in a modal. The page has the
 full writing, author byline, vote button, share button, edit/delete controls for the author (or an
-admin) and a threaded conversation underneath.
+owner) and a threaded conversation underneath.
 
 - Signed-in, verified writers can reply to a post or to another reply.
-- Writers can edit or delete their own replies; admins can remove any reply.
+- Writers can edit or delete their own replies; owners can remove any reply.
 - Every post and reply has a **Report** action. Reports are written to a private `reports`
-  collection that only the admin accounts can read.
-- Admins get a **Moderation queue** in the sidebar and in Account settings, where they can open the
+  collection that only the owner accounts can read.
+- Owners get a **Moderation queue** in the sidebar and in Account settings, where they can open the
   reported post, resolve the report, dismiss it, or remove the content.
 - Inkwell screens comments and edits too, so the same friendly rules apply everywhere.
+- The **bell** in the header opens *Your activity*: replies that mention you and everyone who
+  upvoted your stories, with links back to the post. Each post page also has an **Activity** button
+  that lists its upvoters and repliers using data already loaded on the page.
+- New replies write a small `notifyUids` field on the comment. The bell uses that one indexed query,
+  capped at 20 comments and cached for five minutes, so checking for activity does not re-read the
+  whole feed.
+
+### Mobile and motion
+
+The site is built mobile-first for touch: below 820px a floating bottom bar carries Feed, Shelf,
+Write, Activity and Profile. Modals become bottom sheets, buttons get 44px touch targets, the
+header drops secondary labels, and `env(safe-area-inset-*)` keeps the bar clear of notches and home
+indicators. All motion is transform/opacity based, with staggered cards, smooth modal transitions and
+a `prefers-reduced-motion` switch that turns animation off for anyone who asks for it.
+The footer signature — **Stay Updated ~MeAryanXD** — is rendered in the display face with an
+animated gold-violet-cyan gradient, a softly pulsing live dot and a floating tilde.
+
+### Game tags and search
+
+When composing a story a writer can attach an optional game or fandom. The picker has a search box
+backed by a curated list of popular games, plus an **Other** option for anything missing, so nobody
+has to scroll a long list. The tag is stored on the post as `game`, can be changed later from
+**Edit**, and appears as a cyan badge on cards and post pages. Clicking the badge runs a feed search
+for that game.
+
+The main search box matches titles, lines, writers, sections and game names. Common short names work
+too — searching `gta 5`, `rdr2`, `botw`, `cs2` or `pubg` finds the matching game through a small alias
+map in `games.js`.
 
 ### Scaling and lazy loading
 
@@ -260,8 +289,11 @@ shelves fetch only their own posts, and profiles are fetched only for the writer
 That keeps Firestore reads low on the free Spark plan. Profile photos made by the new pipeline are
 resized to a 160px square JPEG (target under 32 KB of text) instead of the old 200 KB ceiling.
 
-Posts are soft-deleted: the document keeps a `deletedAt` timestamp for backups and is hidden from
-every page, so a moderator cannot accidentally destroy a writer's words.
+Deleting a story now removes the Firestore document for real, together with its comments, so the
+database does not slowly fill with hidden drafts. Deleting a reply removes that comment document
+too. Owners also get a **Purge old deleted content** button in the moderation panel to clean up any
+documents left behind by the earlier soft-delete version. The community pulse and the author's post
+count drop immediately after a delete.
 
 ### Inkwell, the filter bot
 
@@ -270,6 +302,10 @@ every page, so a moderator cannot accidentally destroy a writer's words.
 - mild swearing is **softened** (for example `f***`) before the content is saved;
 - explicit / NSFW wording, hateful slurs and threats **block** the draft, with a polite message
   asking the writer to rephrase it;
+- spam is **blocked**: two or more promotional links, a link next to ad wording, repeated
+  `buy now` / `dm me` / `link in bio` copy, promotional word clusters and flooded text all fail
+  the check. A single reference link in a normal story still passes, and a bio may keep its
+  portfolio or social links;
 - the form shows a live Inkwell panel, so the writer sees what will happen before pressing Publish.
 
 This is a client-side helper, not a security boundary. A determined person can still call the
@@ -307,7 +343,7 @@ The short answer: **yes for passwords, no for stories — and that is the point.
   what a community is), but cannot list a password table — there isn't one.
 - Upvotes are stored by account id, and the rules stop anyone from voting twice or changing
   somebody else's vote.
-- Deletion is checked server-side against the post's `authorUid`, plus the admin profile names.
+- Deletion is checked server-side against the post's `authorUid`, plus the owner profile names.
   Hiding the Delete button in JavaScript is not what protects it.
 - `firebase-config.js`, `firestore.rules` and `server.py` may be publicly readable. That is normal
   for Firebase web apps and harmless. **Never** put a service account key, a private key, or a
@@ -343,8 +379,9 @@ These are the limits that keep the free plan comfortable:
   fetched only on a post page, not on the feed.
 - **Counters use Firestore aggregation** (`getCountFromServer`), which is far cheaper than reading
   every document to count it.
-- **Writes are small.** Votes change one map key plus the cached score. Edits and deletes touch only
-  the fields that changed; deletes are soft, so a post is hidden rather than copied anywhere.
+- **Writes are small.** Votes change one map key plus the cached score. Edits touch only the fields
+  that changed, and deleting a story removes its document and comments instead of keeping a hidden
+  copy forever.
 
 Rough storage math on Firestore's 1 GiB allowance: 24 KB per profile photo is roughly 40,000 profile
 photos, and a 20,000-character story is about 20 KB, so 1 GiB also holds tens of thousands of stories.
@@ -376,7 +413,10 @@ Never put the webhook in `app.js`, `firebase-config.js`, a commit, an issue, or 
 ever leaks, delete the webhook in Discord and create a new one.
 
 The included workflow runs daily at 03:17 UTC and can be triggered by hand from **Actions → Discord
-backup → Run workflow**. See `tools/README.md` for the local dry run.
+backup → Run workflow**. Tick **test_webhook** on that manual run to send only a tiny test message;
+leave it unticked for the real backup. The Action now fails with a clear error if the secret is
+missing, so a green run always means a file was delivered. See `tools/README.md` for local runs and
+for the troubleshooting table (wrong repository layout, deleted webhook, API-key referrer limits).
 
 > **Why the Firebase API key is not a secret:** `firebase-config.js` is the public client config.
 > Google designs web API keys to be visible in every Firebase site; they only identify the project.
@@ -444,7 +484,8 @@ when you use the Python server.
 | `index.html` | Page shell: header, hero, feed, sidebar, post/profile/legal containers, modals |
 | `styles.css` | The dark aurora / glass design, post pages, comments, profiles, legal pages, responsive rules |
 | `app.js` | Routing, rendering, auth forms, profiles, publishing, voting, comments, reports, search, sorting |
-| `moderation.js` | Inkwell: live profanity / NSFW / abuse screening and masking |
+| `games.js` | Curated popular-game list and short-name aliases for the picker and search |
+| `moderation.js` | Inkwell: live profanity / NSFW / abuse / spam screening and masking |
 | `cloud.js` | Firebase adapter: accounts, profiles, posts, votes, comments, reports, pagination |
 | `media.js` | Profile photo resize/compress pipeline and the optional Firebase Storage switch |
 | `firebase-config.js` | Your project's public config (you fill this in) |
@@ -472,11 +513,12 @@ posts/{postId}
   body         string, 10–20,000 characters
   author       display username at publish time
   authorUid    Firebase uid of the author (used for delete checks)
+  game         optional game / fandom tag, at most 60 characters
   instagram    optional legacy handle, at most 30 characters
   linkedin     optional legacy handle, at most 100 characters
   createdAt    server timestamp
   editedAt     optional server timestamp
-  deletedAt    optional server timestamp (soft delete; hidden everywhere)
+  deletedAt    legacy marker from the old soft-delete flow (purge removes it)
   votes        { "<uid>": 1, ... }
   score        cached integer vote total
 
@@ -505,9 +547,9 @@ comments/{commentId}
   authorUid      Firebase uid (used for edit/delete checks)
   createdAt      server timestamp
   editedAt       optional server timestamp
-  deletedAt      optional server timestamp (soft delete)
+  deletedAt      legacy marker from the old soft-delete flow (purge removes it)
 
-reports/{reportId}       (private — only admins can read)
+reports/{reportId}       (private — only owners can read)
   targetType     "post" | "comment" | "profile"
   targetId       the reported document id
   postId         post to open from the moderation queue
@@ -518,7 +560,7 @@ reports/{reportId}       (private — only admins can read)
   status         "open" | "resolved" | "dismissed"
   createdAt      server timestamp
   resolvedAt     optional server timestamp
-  resolvedBy     optional admin username
+  resolvedBy     optional owner username
 ```
 
 The newest feed is queried with `orderBy('createdAt', 'desc')` one page at a time. Author and
@@ -588,10 +630,10 @@ Either way, the backend is the same Firebase project.
 - Usernames: 3–24 characters, letters / numbers / `_` / `-`. Case-insensitive for uniqueness.
 - Passwords: at least 8 characters. Firebase never reveals them, not even to you.
 - Titles: 3–120 characters. Posts: 10–20,000 characters. Bios: 280 characters.
-- Badge tiers: 10 / 50 / 100 / 150+ posts; owner and administrator badges are separate.
+- Badge tiers: 10 / 50 / 100 / 150+ posts; both owner accounts carry the gold **Owner** badge.
 - Social handles are optional and public; leave them blank for no icons.
 - Profile photos are resized in the browser to a 160px square JPEG and stored in the profile document by default.
-- Comments can be 1–2,000 characters; reports are private to the admins.
+- Comments can be 1–2,000 characters; reports are private to the owners.
 - Post links look like `#/post/<id>` and can be shared anywhere.
 - Sessions survive reloads via Firebase Authentication; logging out clears them everywhere.
 - The design files are independent of the backend: swapping Firebase for another service means

@@ -194,6 +194,7 @@ function build() {
           body: data.body,
           author: data.author,
           authorUid: data.authorUid,
+          game: String(data.game || ''),
           instagram: data.instagram || '',
           linkedin: data.linkedin || '',
           createdAt: toIso(data.createdAt),
@@ -752,11 +753,14 @@ function build() {
               .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
             if (opts.authorUid) {
+              // Profile shelves want the whole (capped) shelf. The activity
+              // panel only needs the newest few posts, so it asks for a page.
+              const cap = opts.activity ? Math.min(Math.max(count, 30), 50) : 200;
               const snapshot = await dbSdk.getDocs(
                 dbSdk.query(
                   dbSdk.collection(db, 'posts'),
                   dbSdk.where('authorUid', '==', opts.authorUid),
-                  dbSdk.limit(200)
+                  dbSdk.limit(cap)
                 )
               );
               return { posts: sorted(snapshot), cursor: null, hasMore: false };
@@ -821,8 +825,10 @@ function build() {
             score: 0,
           };
 
+          const game = String(payload.game || '').replace(/\s+/g, ' ').trim().slice(0, 60);
           const instagram = String(payload.instagram || '').trim();
           const linkedin = String(payload.linkedin || '').trim();
+          if (game) record.game = game;
           if (instagram) record.instagram = instagram;
           if (linkedin) record.linkedin = linkedin;
 
@@ -843,6 +849,7 @@ function build() {
             title: String((patch && patch.title) || '').trim(),
             body: String((patch && patch.body) || '').trim(),
             section: String((patch && patch.section) || ''),
+            game: String((patch && patch.game) || '').replace(/\s+/g, ' ').trim().slice(0, 60),
             instagram: String((patch && patch.instagram) || ''),
             linkedin: String((patch && patch.linkedin) || ''),
             editedAt: dbSdk.serverTimestamp(),
@@ -879,8 +886,9 @@ function build() {
         },
 
         /**
-         * Soft delete: the document stays in Firestore (useful for a later
-         * restore or backup) but disappears from every list and page.
+         * Permanently delete the post document. The old soft-delete flow left
+         * documents in Firestore with a deletedAt timestamp; that made the
+         * database keep growing after every delete. Deletion is now real.
          */
         async deletePost(section, id) {
           if (!currentUser) throw new Error('Please sign in first.');
@@ -889,10 +897,36 @@ function build() {
             const snapshot = await dbSdk.getDoc(ref);
             if (!snapshot.exists()) return true;
             const data = snapshot.data();
-            if (!data.deletedAt) {
-              await dbSdk.updateDoc(ref, { deletedAt: dbSdk.serverTimestamp() });
-              await adjustPostCount(data.authorUid, -1);
+            // Remove the conversation with the story so no orphaned comments
+            // stay behind in Firestore. A rule may refuse a legacy comment;
+            // that must not stop the story itself from being deleted.
+            for (let page = 0; page < 10; page += 1) {
+              let comments;
+              try {
+                comments = await dbSdk.getDocs(
+                  dbSdk.query(
+                    dbSdk.collection(db, 'comments'),
+                    dbSdk.where('postId', '==', id),
+                    dbSdk.limit(500)
+                  )
+                );
+              } catch (error) {
+                break; // the story can still be removed
+              }
+              if (comments.empty) break;
+              for (const entry of comments.docs) {
+                try {
+                  await dbSdk.deleteDoc(entry.ref);
+                } catch (error) {
+                  /* keep deleting the rest */
+                }
+              }
+              if (comments.size < 500) break;
             }
+            await dbSdk.deleteDoc(ref);
+            // A document left behind by the old soft-delete flow was already
+            // subtracted from the author's count, so only adjust it once.
+            if (!data.deletedAt) await adjustPostCount(data.authorUid, -1);
             return true;
           } catch (error) {
             throw new Error(dataMessage(error));
@@ -902,7 +936,22 @@ function build() {
         async countPosts() {
           try {
             const snapshot = await dbSdk.getCountFromServer(dbSdk.collection(db, 'posts'));
-            return snapshot.data().count;
+            const total = snapshot.data().count;
+            // Documents left by the old soft-delete flow stay in Firestore
+            // until an owner purges them, so subtract them from the public
+            // "Stories" total. The range filter only matches documents that
+            // actually have a deletedAt timestamp.
+            try {
+              const deleted = await dbSdk.getCountFromServer(
+                dbSdk.query(
+                  dbSdk.collection(db, 'posts'),
+                  dbSdk.where('deletedAt', '>', new Date(0))
+                )
+              );
+              return Math.max(0, total - deleted.data().count);
+            } catch (error) {
+              return total;
+            }
           } catch (error) {
             return 0;
           }
@@ -966,15 +1015,42 @@ function build() {
           }
         },
 
+        async listCommentsForUser(uid, limit) {
+          if (!uid) return [];
+          try {
+            const snapshot = await dbSdk.getDocs(
+              dbSdk.query(
+                dbSdk.collection(db, 'comments'),
+                dbSdk.where('notifyUids', 'array-contains', String(uid)),
+                dbSdk.limit(Math.max(1, Math.min(Number(limit) || 40, 60)))
+              )
+            );
+            return snapshot.docs
+              .map((entry) => packComment(entry.id, entry.data()))
+              .filter((comment) => !comment.deletedAt)
+              .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+          } catch (error) {
+            throw new Error(dataMessage(error));
+          }
+        },
+
         async addComment(payload) {
           if (!currentUser) throw new Error('Please sign in to join the conversation.');
           const author = (currentProfile && currentProfile.username) || usernameOf(currentUser);
+          const postAuthorUid = String((payload && payload.postAuthorUid) || '');
+          const parentAuthorUid = String((payload && payload.parentAuthorUid) || '');
+          const notifyUids = Array.from(
+            new Set([postAuthorUid, parentAuthorUid].filter((uid) => uid && uid !== currentUser.uid))
+          );
           const record = {
             postId: String((payload && payload.postId) || ''),
             parentId: (payload && payload.parentId) || null,
             body: String((payload && payload.body) || '').trim(),
             author,
             authorUid: currentUser.uid,
+            postAuthorUid,
+            parentAuthorUid,
+            notifyUids,
             createdAt: dbSdk.serverTimestamp(),
           };
           try {
@@ -1004,10 +1080,96 @@ function build() {
         async deleteComment(id) {
           if (!currentUser) throw new Error('Please sign in first.');
           try {
-            await dbSdk.updateDoc(dbSdk.doc(db, 'comments', id), {
-              deletedAt: dbSdk.serverTimestamp(),
-            });
-            return true;
+            await dbSdk.deleteDoc(dbSdk.doc(db, 'comments', id));
+          } catch (error) {
+            throw new Error(dataMessage(error));
+          }
+          // Replies to a removed comment would otherwise become invisible
+          // orphans. Remove them too when the same account (or an owner) is
+          // allowed to; a denied reply must not make the parent delete fail.
+          try {
+            const replies = await dbSdk.getDocs(
+              dbSdk.query(
+                dbSdk.collection(db, 'comments'),
+                dbSdk.where('parentId', '==', id),
+                dbSdk.limit(500)
+              )
+            );
+            for (const reply of replies.docs) {
+              try {
+                await dbSdk.deleteDoc(reply.ref);
+              } catch (error) {
+                /* keep the successful parent deletion */
+              }
+            }
+          } catch (error) {
+            /* the parent is already gone */
+          }
+          return true;
+        },
+
+        /**
+         * One-time cleanup for documents that the old soft-delete flow left
+         * behind. Owners can run it from the moderation panel.
+         */
+        async purgeDeletedContent() {
+          if (!currentUser) throw new Error('Please sign in first.');
+          const name = String((currentProfile && currentProfile.username) || '').toLowerCase();
+          if (name !== 'mearyanxd' && name !== 'pratyaksh0422') {
+            throw new Error('Only the owners can purge deleted content.');
+          }
+
+          let removed = 0;
+          const seen = new Set();
+          const drop = async (ref) => {
+            if (seen.has(ref.path)) return;
+            try {
+              await dbSdk.deleteDoc(ref);
+              seen.add(ref.path);
+              removed += 1;
+            } catch (error) {
+              /* A rule may refuse one document; keep cleaning the rest. */
+            }
+          };
+          const purge = async (collectionName) => {
+            for (let page = 0; page < 20; page += 1) {
+              const snapshot = await dbSdk.getDocs(
+                dbSdk.query(
+                  dbSdk.collection(db, collectionName),
+                  dbSdk.where('deletedAt', '>', new Date(0)),
+                  dbSdk.limit(100)
+                )
+              );
+              if (snapshot.empty) return;
+              for (const entry of snapshot.docs) {
+                try {
+                  if (collectionName === 'posts' || collectionName === 'comments') {
+                    const comments = await dbSdk.getDocs(
+                      dbSdk.query(
+                        dbSdk.collection(db, 'comments'),
+                        collectionName === 'posts'
+                          ? dbSdk.where('postId', '==', entry.id)
+                          : dbSdk.where('parentId', '==', entry.id),
+                        dbSdk.limit(500)
+                      )
+                    );
+                    for (const comment of comments.docs) {
+                      await drop(comment.ref);
+                    }
+                  }
+                  await drop(entry.ref);
+                } catch (error) {
+                  /* A rule may refuse one document; keep cleaning the rest. */
+                }
+              }
+              if (snapshot.size < 100) return;
+            }
+          };
+
+          try {
+            await purge('comments');
+            await purge('posts');
+            return removed;
           } catch (error) {
             throw new Error(dataMessage(error));
           }

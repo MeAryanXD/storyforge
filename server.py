@@ -554,6 +554,7 @@ class Handler(SimpleHTTPRequestHandler):
         section = clean_text(data.get("section"))
         title = clean_text(data.get("title"))
         body = clean_text(data.get("body"))
+        game = clean_text(data.get("game"))[:60]
         instagram = normalize_instagram(data.get("instagram"))
         linkedin = normalize_linkedin(data.get("linkedin"))
 
@@ -570,6 +571,7 @@ class Handler(SimpleHTTPRequestHandler):
             "author": username,
             "createdAt": now_iso(),
             "body": body,
+            "game": game,
             "instagram": instagram,
             "linkedin": linkedin,
             "votes": {},

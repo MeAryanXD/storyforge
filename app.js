@@ -6,6 +6,7 @@
    ========================================================================== */
 
 import { reviewContent, reviewMessage } from './moderation.js';
+import { GAME_ALIASES, POPULAR_GAMES } from './games.js';
 import {
   prepareProfilePhoto,
   storeProfilePhoto,
@@ -108,6 +109,12 @@ import {
       '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.4-1.66 4.1-5.27 4.1a5.9 5.9 0 0 1 0-11.8c1.64 0 2.74.7 3.37 1.3l2.3-2.22A9.5 9.5 0 1 0 12.17 21.5c5.48 0 9.1-3.85 9.1-9.27 0-.62-.07-1.1-.15-1.57Z"/></svg>',
     share:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4"/><path d="m8.6 13.5 6.8 4"/></svg>',
+    bell:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+    heart:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/></svg>',
+    arrowDown:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m5 12 7 7 7-7"/></svg>',
     edit:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     at:
@@ -120,6 +127,8 @@ import {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
     arrowLeft:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>',
+    search:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
     external:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>',
     image:
@@ -142,11 +151,11 @@ import {
   const usernamePattern = /^[A-Za-z0-9_-]{3,24}$/;
   const FEED_PAGE_SIZE = 12;
 
-  // Administrators. The public profile name is the source of truth, so the
-  // badge and Firestore rules stay in sync even if an email changes. Both
-  // accounts get the same powers: delete any post/comment, see the moderation
-  // queue, and resolve reports. MeAryanXD is the founder and keeps the owner
-  // styling; pratyaksh0422 is an administrator with identical permissions.
+  // Owners. The public profile name is the source of truth, so the badge and
+  // Firestore rules stay in sync even if an email changes. Both accounts get
+  // the same powers: delete any post/comment, see the moderation queue, and
+  // resolve reports. Both carry the owner badge; MeAryanXD is the founder and
+  // keeps the extra "Owner & Dev" styling.
   const ADMIN_USERNAMES = ['MeAryanXD', 'pratyaksh0422'];
   const FOUNDER_USERNAME = 'MeAryanXD';
 
@@ -362,6 +371,11 @@ import {
     postViewId: null,
     postView: null,
     replyTo: null,
+    activity: null,
+    activityUnread: 0,
+    activityLoading: false,
+    activityError: '',
+    activityGeneratedAt: 0,
     page: null,
     section: 'all',
     sort: 'new',
@@ -386,6 +400,216 @@ import {
         case '>': return '&gt;';
         case '"': return '&quot;';
         default: return '&#39;';
+      }
+    });
+  }
+
+  const GAME_SUGGESTIONS = 8;
+
+  function foldGame(value) {
+    return String(value == null ? '' : value)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  }
+
+  function cleanGame(value) {
+    return String(value == null ? '' : value)
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60);
+  }
+
+  function gameAliases(name) {
+    const key = cleanGame(name);
+    if (!key) return '';
+    if (GAME_ALIASES[key]) return GAME_ALIASES[key];
+    const found = Object.keys(GAME_ALIASES).find((entry) => foldGame(entry) === foldGame(key));
+    return found ? GAME_ALIASES[found] : '';
+  }
+
+  function gameHaystack(name) {
+    return foldGame(cleanGame(name) + ' ' + gameAliases(name));
+  }
+
+  function gameBadgeHtml(game) {
+    const value = cleanGame(game);
+    if (!value) return '';
+    return (
+      '<button type="button" class="badge badge-game" data-action="search-game" data-game="' +
+        esc(value) + '" title="Search every post linked to ' + esc(value) + '">' +
+        ICONS.gamepad + '<span>' + esc(value) + '</span>' +
+      '</button>'
+    );
+  }
+
+  function gamePickerHtml(selected, prefix) {
+    const value = cleanGame(selected);
+    const id = 'game-options-' + String(prefix || 'pick');
+    return (
+      '<div class="game-picker" data-game-picker data-empty="' + (value ? 'false' : 'true') + '">' +
+        '<div class="game-picker-head">' +
+          '<span class="game-picker-label">' + ICONS.gamepad + ' Game / fandom <small>optional</small></span>' +
+          '<button type="button" class="game-clear" data-action="game-clear"' + (value ? '' : ' hidden') + '>Clear</button>' +
+        '</div>' +
+        '<div class="game-combobox">' +
+          '<span class="game-combobox-icon" aria-hidden="true">' + ICONS.search + '</span>' +
+          '<input type="text" class="game-input" name="game" value="' + esc(value) + '" maxlength="60" placeholder="Search games… e.g. Elden Ring" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="' + id + '" aria-autocomplete="list">' +
+        '</div>' +
+        '<div class="game-options" id="' + id + '" role="listbox" hidden></div>' +
+        '<p class="game-hint">Search ' + POPULAR_GAMES.length + ' popular games, or choose <strong>Other</strong> for anything missing.</p>' +
+      '</div>'
+    );
+  }
+
+  function bindGamePicker(panel, prefix) {
+    const picker = panel.querySelector('[data-game-picker]');
+    if (!picker) return;
+    const input = picker.querySelector('.game-input');
+    const options = picker.querySelector('.game-options');
+    const clear = picker.querySelector('[data-action="game-clear"]');
+    if (!input || !options) return;
+
+    let activeIndex = -1;
+    const optionId = (index) => 'game-option-' + String(prefix || 'pick') + '-' + index;
+
+    const matches = () => {
+      const query = foldGame(cleanGame(input.value));
+      const list = query
+        ? POPULAR_GAMES.filter((name) => gameHaystack(name).includes(query))
+        : POPULAR_GAMES.slice();
+      return {
+        query,
+        list: list.slice(0, GAME_SUGGESTIONS),
+        exact: Boolean(query && POPULAR_GAMES.some((name) => foldGame(name) === query)),
+        custom: cleanGame(input.value),
+      };
+    };
+
+    const close = () => {
+      options.hidden = true;
+      options.innerHTML = '';
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+      activeIndex = -1;
+    };
+
+    const setValue = (value) => {
+      const clean = cleanGame(value);
+      input.value = clean;
+      picker.dataset.empty = clean ? 'false' : 'true';
+      if (clear) clear.hidden = !clean;
+      close();
+    };
+
+    const render = () => {
+      const state = matches();
+      const rows = state.list.map((name, index) => {
+        const selected = foldGame(name) === state.query;
+        return (
+          '<button type="button" class="game-option' + (index === activeIndex ? ' is-active' : '') + '"' +
+            ' id="' + optionId(index) + '" role="option" aria-selected="' + selected + '"' +
+            ' data-game="' + esc(name) + '">' +
+            '<span class="game-option-icon">' + ICONS.gamepad + '</span>' +
+            '<span class="game-option-name">' + esc(name) + '</span>' +
+            (selected ? '<span class="game-option-tick">' + ICONS.check + '</span>' : '') +
+          '</button>'
+        );
+      }).join('');
+
+      const other = state.custom && !state.exact
+        ? '<button type="button" class="game-option game-option-other" role="option" data-game="' +
+            esc(state.custom) + '">' +
+            '<span class="game-option-icon">' + ICONS.sparkles + '</span>' +
+            '<span class="game-option-name">Use “' + esc(state.custom) + '” as Other</span>' +
+          '</button>'
+        : '<button type="button" class="game-option game-option-other" data-action="game-other">' +
+            '<span class="game-option-icon">' + ICONS.sparkles + '</span>' +
+            '<span class="game-option-name">Other — type any game name</span>' +
+          '</button>';
+
+      options.innerHTML = rows + other;
+      options.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      if (activeIndex >= 0 && state.list.length) {
+        input.setAttribute('aria-activedescendant', optionId(Math.min(activeIndex, state.list.length - 1)));
+      } else {
+        input.removeAttribute('aria-activedescendant');
+      }
+    };
+
+    input.addEventListener('focus', render);
+    input.addEventListener('input', () => {
+      activeIndex = -1;
+      const clean = cleanGame(input.value);
+      picker.dataset.empty = clean ? 'false' : 'true';
+      if (clear) clear.hidden = !clean;
+      render();
+    });
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (options.hidden) render();
+        const total = Math.min(matches().list.length, GAME_SUGGESTIONS);
+        if (!total) return;
+        activeIndex = event.key === 'ArrowDown'
+          ? (activeIndex + 1) % total
+          : (activeIndex - 1 + total) % total;
+        render();
+        return;
+      }
+
+      if (event.key === 'Enter' && !options.hidden) {
+        const typed = cleanGame(input.value);
+        if (activeIndex < 0 && !typed) return;
+        const buttons = Array.from(options.querySelectorAll('[data-game]'));
+        const chosen = activeIndex >= 0 ? buttons[activeIndex] : buttons[0];
+        if (chosen) {
+          event.preventDefault();
+          setValue(chosen.dataset.game);
+        }
+        return;
+      }
+
+      if (event.key === 'Escape' && !options.hidden) {
+        event.stopPropagation();
+        close();
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      window.setTimeout(() => {
+        if (!picker.isConnected) return;
+        setValue(input.value);
+      }, 160);
+    });
+
+    if (clear) {
+      clear.addEventListener('click', (event) => {
+        event.preventDefault();
+        setValue('');
+        input.focus();
+      });
+    }
+
+    options.addEventListener('mousedown', (event) => event.preventDefault());
+    options.addEventListener('click', (event) => {
+      const pick = event.target.closest('[data-game]');
+      if (pick) {
+        event.preventDefault();
+        setValue(pick.dataset.game);
+        input.focus();
+        return;
+      }
+      const other = event.target.closest('[data-action="game-other"]');
+      if (other) {
+        event.preventDefault();
+        input.value = '';
+        input.placeholder = 'Type the game name, then press Enter';
+        picker.dataset.empty = 'true';
+        if (clear) clear.hidden = true;
+        input.focus();
       }
     });
   }
@@ -461,6 +685,29 @@ import {
     return String(post.author || '').toLowerCase() === state.user.username.toLowerCase();
   }
 
+  /** Keep the counters honest the moment a permanent delete succeeds. */
+  function forgetPostLocally(post) {
+    if (!post || post.deletedAt) return;
+    state.posts = state.posts.filter((entry) => entry.id !== post.id);
+
+    const targets = new Set();
+    const profile = profileForPost(post);
+    if (profile) targets.add(profile);
+
+    const self = state.user && state.user.profile;
+    const mine =
+      self &&
+      ((post.authorUid && post.authorUid === self.uid) ||
+        String(post.author || '').toLowerCase() === String(self.username || '').toLowerCase());
+    if (mine) targets.add(self);
+
+    targets.forEach((entry) => {
+      entry.postCount = Math.max(0, (Number(entry.postCount) || 0) - 1);
+    });
+
+    state.stats.posts = Math.max(0, (Number(state.stats.posts) || 0) - 1);
+  }
+
   function postCountFor(name) {
     const key = String(name || '').toLowerCase();
     if (!key) return 0;
@@ -487,10 +734,10 @@ import {
   function ownerBadgeHtml(compact, name) {
     const who = name || (state.user && state.user.username) || FOUNDER_USERNAME;
     const founder = isFounderName(who);
-    const label = founder ? (compact ? 'Owner' : 'Owner &amp; Dev') : (compact ? 'Admin' : 'Administrator');
+    const label = founder ? (compact ? 'Owner' : 'Owner &amp; Dev') : 'Owner';
     const title = founder
       ? 'Owner &amp; developer of Storyforge'
-      : 'Administrator of Storyforge — same moderation powers as the owner';
+      : 'Owner of Storyforge — same moderation powers as the founder';
     return (
       '<span class="badge badge-owner' + (compact ? ' badge-compact' : '') +
       '" title="' + title + '">' +
@@ -871,6 +1118,11 @@ import {
       return [];
     },
 
+    async listCommentsForUser(uid, limit) {
+      if (state.backend === 'firebase') return cloud.listCommentsForUser(uid, limit);
+      return [];
+    },
+
     async addComment(payload) {
       if (state.backend === 'firebase') return cloud.addComment(payload);
       throw new Error('Comments need the Firebase backend.');
@@ -884,6 +1136,11 @@ import {
     async deleteComment(id) {
       if (state.backend === 'firebase') return cloud.deleteComment(id);
       throw new Error('Comments need the Firebase backend.');
+    },
+
+    async purgeDeletedContent() {
+      if (state.backend === 'firebase') return cloud.purgeDeletedContent();
+      throw new Error('Purging needs the Firebase backend.');
     },
 
     async reportContent(payload) {
@@ -1188,15 +1445,18 @@ import {
           render();
           return;
         }
+        clearActivity();
         loadRouteData()
           .then(() => {
             render();
+            scheduleActivityBadge();
           })
           .catch((error) => toast(error.message || 'Could not refresh the feed.', 'error'));
       });
     }
 
     render();
+    scheduleActivityBadge();
     document.body.classList.remove('is-loading');
     document.dispatchEvent(new Event('storyforge:ready'));
   }
@@ -1233,7 +1493,7 @@ import {
   }
 
   function visiblePosts() {
-    const query = state.query.trim().toLowerCase();
+    const query = foldGame(state.query.trim());
     let list = state.posts.slice();
     const active = activeProfileName();
 
@@ -1255,17 +1515,16 @@ import {
       list = list.filter((post) => {
         const section = SECTION_MAP[post.section];
         const profile = profileForPost(post);
-        return [
+        return foldGame([
           post.title,
           post.body,
           post.author,
+          post.game || '',
+          post.game ? gameHaystack(post.game) : '',
           profile ? profile.username : '',
           profile ? profile.bio : '',
           section ? section.name : '',
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(query);
+        ].join(' ')).includes(query);
       });
     }
 
@@ -1284,6 +1543,7 @@ import {
 
   function render() {
     renderHeader();
+    renderMobileNav();
     renderHero();
     renderSectionBar();
     renderProfileView();
@@ -1390,13 +1650,14 @@ import {
         avatarButtonHtml(name, 'sm', 'header-avatar') +
         '<button type="button" class="user-name user-name-btn" data-action="open-profile" data-username="' + esc(name) + '" title="Your profile">@' + esc(name) + '</button>' +
         authorBadgesHtml(name, true) +
+        notificationButtonHtml() +
         '<button type="button" class="icon-btn" data-action="account" title="Profile &amp; account settings" aria-label="Profile and account settings">' + ICONS.settings + '</button>' +
         '<button type="button" class="icon-btn" data-action="logout" title="Log out" aria-label="Log out">' + ICONS.logout + '</button>' +
         '</div>';
     } else {
       area.innerHTML =
         '<button type="button" class="btn btn-ghost" data-action="login">Log in</button>' +
-        '<button type="button" class="btn btn-primary" data-action="signup">Join<span class="hide-sm"> the forge</span></button>';
+        '<button type="button" class="btn btn-primary" data-action="signup"><span>Join<span class="hide-sm"> the forge</span></span></button>';
     }
 
     const activeNav = state.page
@@ -1411,6 +1672,454 @@ import {
       if (!nav) return;
       link.classList.toggle('is-active', nav === activeNav);
     });
+
+    $$('.mobile-nav-link').forEach((link) => {
+      const nav = link.dataset.nav;
+      if (!nav) return;
+      link.classList.toggle('is-active', nav === activeNav);
+    });
+    updateActivityDots();
+  }
+
+  function renderMobileNav() {
+    const activeNav = state.page
+      ? 'legal'
+      : state.profileView
+        ? 'profile'
+        : state.mine
+          ? 'mine'
+          : 'feed';
+    $$('.mobile-nav-link').forEach((link) => {
+      const nav = link.dataset.nav;
+      if (!nav) return;
+      link.classList.toggle('is-active', nav === activeNav);
+    });
+    updateActivityDots();
+  }
+
+  /* ------------------------------------------------------------------------
+     Activity: replies to you and upvotes on your posts
+     ------------------------------------------------------------------------ */
+
+  const ACTIVITY_SEEN_KEY = 'storyforge.activity.seen';
+  const ACTIVITY_BADGE_KEY = 'storyforge.activity.badge';
+  const ACTIVITY_CACHE_MS = 3 * 60 * 1000;
+  const ACTIVITY_BADGE_MS = 5 * 60 * 1000;
+  const ACTIVITY_POST_LIMIT = 12;
+  const ACTIVITY_REPLY_LIMIT = 40;
+
+  function readStoredJson(storage, key) {
+    try {
+      return JSON.parse(storage.getItem(key) || 'null');
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function writeStoredJson(storage, key, value) {
+    try {
+      storage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      /* private mode or a full quota — the UI still works without the cache */
+    }
+  }
+
+  function activitySeenFor(uid) {
+    const all = readStoredJson(localStorage, ACTIVITY_SEEN_KEY) || {};
+    return all[uid] || { repliesAt: 0, upvotes: 0 };
+  }
+
+  function latestCommentTime(comments) {
+    return (comments || []).reduce((latest, comment) => {
+      const time = new Date(comment.createdAt || 0).getTime();
+      return Number.isFinite(time) && time > latest ? time : latest;
+    }, 0);
+  }
+
+  function setActivityUnread(count) {
+    state.activityUnread = Math.max(0, Number(count) || 0);
+    updateActivityDots();
+  }
+
+  function updateActivityDots() {
+    const unread = state.activityUnread;
+    const bell = $('#notify-btn');
+    if (bell) {
+      bell.classList.toggle('has-unread', unread > 0);
+      bell.setAttribute(
+        'aria-label',
+        unread > 0 ? 'Activity, ' + unread + ' unread' : 'Activity — replies and upvotes'
+      );
+      let dot = bell.querySelector('.notify-dot');
+      if (unread > 0) {
+        if (!dot) {
+          dot = document.createElement('span');
+          dot.className = 'notify-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          bell.appendChild(dot);
+        }
+        dot.textContent = unread > 9 ? '9+' : String(unread);
+      } else if (dot) {
+        dot.remove();
+      }
+    }
+
+    const mobileDot = $('#mobile-activity-dot');
+    if (mobileDot) {
+      mobileDot.hidden = unread === 0;
+      mobileDot.textContent = unread > 9 ? '9+' : String(unread);
+    }
+  }
+
+  function notificationButtonHtml() {
+    const unread = state.activityUnread;
+    return (
+      '<button type="button" id="notify-btn" class="icon-btn notify-btn' +
+        (unread > 0 ? ' has-unread' : '') +
+        '" data-action="notifications" title="Activity — replies and upvotes" aria-label="' +
+        (unread > 0 ? 'Activity, ' + unread + ' unread' : 'Activity — replies and upvotes') +
+        '">' + ICONS.bell +
+        (unread > 0
+          ? '<span class="notify-dot" aria-hidden="true">' + (unread > 9 ? '9+' : unread) + '</span>'
+          : '') +
+      '</button>'
+    );
+  }
+
+  /**
+   * A cheap, deferred badge check. It only asks for comments that mention the
+   * signed-in writer, so opening the site does not fetch every post again.
+   * The result is cached in sessionStorage for five minutes.
+   */
+  async function refreshActivityBadge(force) {
+    if (!state.user || state.backend !== 'firebase') {
+      setActivityUnread(0);
+      return;
+    }
+    const uid = state.user.uid;
+    const cacheKey = ACTIVITY_BADGE_KEY + '.' + uid;
+    const cached = readStoredJson(sessionStorage, cacheKey);
+    if (!force && cached && Date.now() - Number(cached.checkedAt || 0) < ACTIVITY_BADGE_MS) {
+      setActivityUnread(Number(cached.newCount) || 0);
+      return;
+    }
+    try {
+      const replies = await Store.listCommentsForUser(uid, 20);
+      if (!state.user || state.user.uid !== uid) return;
+      const seen = activitySeenFor(uid);
+      const cutoff = Number(seen.repliesAt) || 0;
+      const count = (replies || []).filter(
+        (comment) => !comment.deletedAt && new Date(comment.createdAt || 0).getTime() > cutoff
+      ).length;
+      writeStoredJson(sessionStorage, cacheKey, {
+        checkedAt: Date.now(),
+        latestAt: latestCommentTime(replies),
+        newCount: count,
+      });
+      setActivityUnread(count);
+    } catch (error) {
+      /* A badge is a nicety; never block the page on it. */
+    }
+  }
+
+  function scheduleActivityBadge() {
+    if (!state.user || state.backend !== 'firebase') {
+      setActivityUnread(0);
+      return;
+    }
+    const run = () => {
+      refreshActivityBadge().catch(() => {});
+    };
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(run, { timeout: 5000 });
+    } else {
+      window.setTimeout(run, 2200);
+    }
+  }
+
+  function clearActivity() {
+    state.activity = null;
+    state.activityGeneratedAt = 0;
+    state.activityError = '';
+    setActivityUnread(0);
+    if (state.user) {
+      try {
+        sessionStorage.removeItem(ACTIVITY_BADGE_KEY + '.' + state.user.uid);
+      } catch (error) {
+        /* ignore */
+      }
+    }
+  }
+
+  async function loadActivity(options) {
+    const opts = options || {};
+    if (!state.user) return null;
+    if (!opts.force && state.activity &&
+        Date.now() - state.activityGeneratedAt < ACTIVITY_CACHE_MS) {
+      return state.activity;
+    }
+
+    const uid = state.user.uid;
+    const username = state.user.username;
+    const [mine, replies] = await Promise.all([
+      state.backend === 'firebase'
+        ? Store.listPosts({ authorUid: uid, limit: ACTIVITY_POST_LIMIT, activity: true })
+        : Promise.resolve({
+            posts: state.posts.filter((post) => post.authorUid === uid ||
+              String(post.author || '').toLowerCase() === String(username).toLowerCase()),
+          }),
+      state.backend === 'firebase'
+        ? Store.listCommentsForUser(uid, ACTIVITY_REPLY_LIMIT)
+        : Promise.resolve([]),
+    ]);
+
+    const myPosts = ((mine && mine.posts) || []).filter((post) => !post.deletedAt);
+    const replyList = (replies || [])
+      .filter((comment) => !comment.deletedAt && comment.authorUid !== uid)
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    const voteKeys = [];
+    myPosts.forEach((post) => {
+      Object.keys(post.votes || {}).forEach((key) => {
+        if (post.votes[key] && key !== uid && key !== username) voteKeys.push(key);
+      });
+    });
+    const uniqueVoteKeys = Array.from(new Set(voteKeys));
+    if (uniqueVoteKeys.length) {
+      try {
+        await loadProfiles(uniqueVoteKeys);
+      } catch (error) {
+        /* profiles are nice to have, votes still render */
+      }
+    }
+
+    const upvoteGroups = myPosts
+      .map((post) => {
+        const voters = Object.keys(post.votes || {})
+          .filter((key) => post.votes[key] && key !== uid && key !== username)
+          .map((key) => {
+            const profile = profileForUid(key) || profileForName(key);
+            return { key, name: (profile && profile.username) || '' };
+          });
+        return { post, voters };
+      })
+      .filter((group) => group.voters.length)
+      .sort((a, b) => new Date(b.post.createdAt || 0) - new Date(a.post.createdAt || 0));
+
+    const totalUpvotes = upvoteGroups.reduce((total, group) => total + group.voters.length, 0);
+    const data = {
+      myPosts,
+      replies: replyList,
+      upvoteGroups,
+      totalUpvotes,
+      generatedAt: Date.now(),
+    };
+    state.activity = data;
+    state.activityGeneratedAt = data.generatedAt;
+    state.activityError = '';
+    return data;
+  }
+
+  function markActivitySeen(uid, data) {
+    const all = readStoredJson(localStorage, ACTIVITY_SEEN_KEY) || {};
+    all[uid] = {
+      repliesAt: latestCommentTime(data.replies || []),
+      upvotes: data.totalUpvotes || 0,
+      seenAt: Date.now(),
+    };
+    writeStoredJson(localStorage, ACTIVITY_SEEN_KEY, all);
+    writeStoredJson(sessionStorage, ACTIVITY_BADGE_KEY + '.' + uid, {
+      checkedAt: Date.now(),
+      latestAt: all[uid].repliesAt,
+      newCount: 0,
+    });
+  }
+
+  function activityPostTitle(postId, data) {
+    const collection = [
+      ...(data.myPosts || []),
+      ...state.posts,
+      state.postView && state.postView.post ? state.postView.post : null,
+    ].filter(Boolean);
+    const post = collection.find((entry) => entry.id === postId);
+    return post ? post.title : '';
+  }
+
+  function voterNamesHtml(voters) {
+    if (!voters.length) return '';
+    const shown = voters.slice(0, 6);
+    return shown.map((voter) => (
+      voter.name
+        ? '<span class="activity-voter">' + avatarButtonHtml(voter.name, 'xs') +
+            authorButtonHtml(voter.name) + '</span>'
+        : '<span class="activity-voter activity-reader">' + ICONS.user + 'A reader</span>'
+    )).join('') +
+      (voters.length > shown.length
+        ? '<span class="activity-more">+' + (voters.length - shown.length) + ' more</span>'
+        : '');
+  }
+
+  function activityPanelHtml(data, seenBefore) {
+    const replies = data.replies || [];
+    const groups = data.upvoteGroups || [];
+    const replyCutoff = Number((seenBefore && seenBefore.repliesAt) || 0);
+    const newReplies = replies.filter(
+      (comment) => new Date(comment.createdAt || 0).getTime() > replyCutoff
+    ).length;
+    const newUpvotes = Math.max(0, (data.totalUpvotes || 0) - Number((seenBefore && seenBefore.upvotes) || 0));
+
+    const replyItems = replies.length
+      ? replies.slice(0, 30).map((comment) => {
+          const isNew = new Date(comment.createdAt || 0).getTime() > replyCutoff;
+          const title = activityPostTitle(comment.postId, data);
+          return (
+            '<li class="activity-item' + (isNew ? ' is-new' : '') + '">' +
+              avatarButtonHtml(comment.author, 'xs') +
+              '<div class="activity-copy">' +
+                '<div class="activity-line">' +
+                  authorButtonHtml(comment.author) +
+                  (isNew ? '<span class="activity-new">New</span>' : '') +
+                  '<span class="time">' + timeAgo(comment.createdAt) + '</span>' +
+                '</div>' +
+                '<p class="activity-excerpt">' + esc(excerpt(comment.body)) + '</p>' +
+                '<a class="activity-link" href="#/post/' + esc(comment.postId) +
+                  '" data-action="close-modal">' +
+                  (title ? 'on “' + esc(title) + '”' : 'Open the story') + ICONS.arrowRight +
+                '</a>' +
+              '</div>' +
+            '</li>'
+          );
+        }).join('')
+      : '<li class="activity-empty">No replies yet. When someone answers your words, they will appear here.</li>';
+
+    const upvoteItems = groups.length
+      ? groups.map((group) => (
+          '<li class="activity-item">' +
+            '<div class="activity-copy activity-copy-wide">' +
+              '<div class="activity-line">' +
+                '<a class="activity-link strong" href="#/post/' + esc(group.post.id) +
+                  '" data-action="close-modal">' + esc(group.post.title) + '</a>' +
+                '<span class="time">' + plural(group.voters.length, 'upvote', 'upvotes') + '</span>' +
+              '</div>' +
+              '<div class="activity-voters">' + voterNamesHtml(group.voters) + '</div>' +
+            '</div>' +
+          '</li>'
+        )).join('')
+      : '<li class="activity-empty">No upvotes yet. Share a story and the first one will land here.</li>';
+
+    return (
+      '<div class="activity-summary">' +
+        '<span class="activity-stat">' + ICONS.bell + '<strong>' + newReplies + '</strong> new ' +
+          (newReplies === 1 ? 'reply' : 'replies') + '</span>' +
+        '<span class="activity-stat">' + ICONS.heart + '<strong>' + newUpvotes + '</strong> new ' +
+          (newUpvotes === 1 ? 'upvote' : 'upvotes') + '</span>' +
+      '</div>' +
+      '<section class="activity-section">' +
+        '<h3 class="activity-title">' + ICONS.at + ' Replies to you' +
+          '<span class="activity-count">' + replies.length + '</span></h3>' +
+        '<ul class="activity-list">' + replyItems + '</ul>' +
+      '</section>' +
+      '<section class="activity-section">' +
+        '<h3 class="activity-title">' + ICONS.arrowUp + ' Upvotes on your stories' +
+          '<span class="activity-count">' + (data.totalUpvotes || 0) + '</span></h3>' +
+        '<ul class="activity-list">' + upvoteItems + '</ul>' +
+      '</section>'
+    );
+  }
+
+  async function openNotifications() {
+    if (!state.user) {
+      openAuth('login', 'Sign in to see who replied or upvoted.');
+      return;
+    }
+    const previousSeen = activitySeenFor(state.user.uid);
+    const panel = openModal(
+      '<button type="button" class="icon-btn modal-x" data-action="close-modal" aria-label="Close">' + ICONS.x + '</button>' +
+      '<p class="eyebrow small">Your activity</p>' +
+      '<h2>Who noticed your words</h2>' +
+      '<p class="modal-sub">Replies to you and upvotes on your stories. Only you can see this.</p>' +
+      '<div id="activity-body" class="activity-body">' +
+        '<div class="activity-loading">' +
+          '<span class="sk sk-line-1"></span><span class="sk sk-line-2"></span><span class="sk sk-line-3"></span>' +
+        '</div>' +
+      '</div>',
+      { className: 'modal-activity' }
+    );
+
+    try {
+      const data = await loadActivity({ force: true });
+      if (!panel.isConnected) return;
+      const body = panel.querySelector('#activity-body');
+      if (body) body.innerHTML = activityPanelHtml(data, previousSeen);
+      markActivitySeen(state.user.uid, data);
+      setActivityUnread(0);
+    } catch (error) {
+      if (!panel.isConnected) return;
+      const body = panel.querySelector('#activity-body');
+      if (body) {
+        body.innerHTML =
+          '<p class="comments-error">' + esc(error.message || 'Could not load your activity.') + '</p>';
+      }
+    }
+  }
+
+  async function openPostActivity() {
+    const post = state.postView && state.postView.post;
+    if (!post) return;
+    const uid = state.user && state.user.uid;
+    const username = state.user && state.user.username;
+    const voterKeys = Object.keys(post.votes || {}).filter(
+      (key) => post.votes[key] && key !== uid && key !== username
+    );
+    if (voterKeys.length) {
+      try {
+        await loadProfiles(voterKeys);
+      } catch (error) {
+        /* names fall back to "A reader" */
+      }
+    }
+    const voters = voterKeys.map((key) => {
+      const profile = profileForUid(key) || profileForName(key);
+      return { key, name: (profile && profile.username) || '' };
+    });
+    const comments = ((state.postView.comments || []).filter((comment) => !comment.deletedAt))
+      .slice()
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    openModal(
+      '<button type="button" class="icon-btn modal-x" data-action="close-modal" aria-label="Close">' + ICONS.x + '</button>' +
+      '<p class="eyebrow small">Post activity</p>' +
+      '<h2>Who lifted this story</h2>' +
+      '<p class="modal-sub">Every upvote and reply on “' + esc(post.title) + '”.</p>' +
+      '<div class="activity-summary">' +
+        '<span class="activity-stat">' + ICONS.arrowUp + '<strong>' + voters.length + '</strong> ' +
+          (voters.length === 1 ? 'upvote' : 'upvotes') + '</span>' +
+        '<span class="activity-stat">' + ICONS.at + '<strong>' + comments.length + '</strong> ' +
+          (comments.length === 1 ? 'reply' : 'replies') + '</span>' +
+      '</div>' +
+      '<section class="activity-section">' +
+        '<h3 class="activity-title">' + ICONS.arrowUp + ' Upvoted by</h3>' +
+        '<div class="activity-voters activity-voters-wrap">' +
+          (voters.length ? voterNamesHtml(voters) : '<span class="activity-empty-inline">No upvotes yet. Be the first.</span>') +
+        '</div>' +
+      '</section>' +
+      '<section class="activity-section">' +
+        '<h3 class="activity-title">' + ICONS.at + ' Replies</h3>' +
+        (comments.length
+          ? '<ul class="activity-list">' + comments.slice(0, 30).map((comment) => (
+              '<li class="activity-item">' +
+                avatarButtonHtml(comment.author, 'xs') +
+                '<div class="activity-copy">' +
+                  '<div class="activity-line">' + authorButtonHtml(comment.author) +
+                    '<span class="time">' + timeAgo(comment.createdAt) + '</span></div>' +
+                  '<p class="activity-excerpt">' + esc(excerpt(comment.body)) + '</p>' +
+                '</div>' +
+              '</li>'
+            )).join('') + '</ul>'
+          : '<p class="activity-empty">No replies yet. Start the conversation below.</p>') +
+      '</section>',
+      { className: 'modal-activity' }
+    );
   }
 
   function renderHero() {
@@ -1498,7 +2207,7 @@ import {
     const deletable = canDeletePost(post);
     const author = displayNameForPost(post);
     const authorProfile = profileForPost(post);
-    const deleteLabel = isOwner() && !isOwnerName(author) ? 'Delete as admin' : 'Delete';
+    const deleteLabel = isOwner() && !isOwnerName(author) ? 'Delete as owner' : 'Delete';
 
     return (
       '<article class="post-card accent-' + section.accent + '" data-action="open-post" data-id="' + esc(post.id) + '" tabindex="0" role="button" aria-label="Open ' + esc(post.title) + '" style="animation-delay:' + Math.min(index * 35, 210) + 'ms">' +
@@ -1509,6 +2218,7 @@ import {
         '<div class="post-body">' +
           '<div class="post-meta">' +
             '<span class="badge badge-' + section.accent + '">' + ICONS[section.icon] + esc(section.name) + '</span>' +
+            gameBadgeHtml(post.game) +
             '<span class="meta-dot"></span>' +
             '<span class="time">' + timeAgo(post.createdAt) + '</span>' +
           '</div>' +
@@ -1546,7 +2256,7 @@ import {
 
     if (query) {
       title = 'Nothing matches that search';
-      text = 'No titles, lines or writers matched “' + esc(query) + '”. Try a shorter search.';
+      text = 'No titles, lines, writers or games matched “' + esc(query) + '”. Try a shorter search.';
       action = '<button type="button" class="btn btn-ghost" data-action="clear-search">Clear search</button>';
     } else if (state.profileView) {
       const profile = activeProfile();
@@ -1608,10 +2318,10 @@ import {
 
     if (owner) {
       return (
-        '<div class="profile-banner banner-owner" aria-label="' + (founder ? 'Owner and developer' : 'Administrator') + ' banner">' +
+        '<div class="profile-banner banner-owner" aria-label="Owner banner">' +
           '<span class="banner-icon">' + ICONS.crown + '</span>' +
-          '<span class="banner-copy"><strong>' + (founder ? 'Owner &amp; Dev' : 'Administrator') +
-            '</strong><span>' + (founder ? 'Keeper of the forge' : 'Guardian of the community') + '</span></span>' +
+          '<span class="banner-copy"><strong>' + (founder ? 'Owner &amp; Dev' : 'Owner') +
+            '</strong><span>' + (founder ? 'Keeper of the forge' : 'Co-keeper of the forge') + '</span></span>' +
           '<span class="banner-tag">Storyforge</span>' +
         '</div>'
       );
@@ -2063,13 +2773,14 @@ import {
         String(author).toLowerCase() === state.user.username.toLowerCase())
     );
     const reportable = Boolean(state.user && !self);
-    const deleteLabel = isOwner() && !isOwnerName(author) ? 'Delete as admin' : 'Delete';
+    const deleteLabel = isOwner() && !isOwnerName(author) ? 'Delete as owner' : 'Delete';
 
     view.innerHTML =
       '<article class="post-page">' +
         '<a class="legal-back" href="#/">' + ICONS.arrowLeft + ' Back to the feed</a>' +
         '<div class="post-meta">' +
           '<span class="badge badge-' + section.accent + '">' + ICONS[section.icon] + esc(section.name) + '</span>' +
+          gameBadgeHtml(post.game) +
           '<span class="meta-dot"></span>' +
           '<span class="time">' + timeAgo(post.createdAt) + '</span>' +
           (post.editedAt ? '<span class="meta-dot"></span><span class="time">Edited ' + timeAgo(post.editedAt) + '</span>' : '') +
@@ -2089,6 +2800,10 @@ import {
         '<div class="detail-actions">' +
           '<button type="button" class="btn ' + (voted === 1 ? 'btn-primary' : 'btn-ghost') + ' vote-label" data-action="vote" data-id="' + esc(post.id) + '" data-section="' + esc(post.section) + '" aria-pressed="' + (voted === 1) + '">' +
             ICONS.arrowUp + '<span>' + (voted === 1 ? 'Upvoted' : 'Upvote') + '</span><span>' + score + '</span>' +
+          '</button>' +
+          '<button type="button" class="btn btn-ghost btn-activity" data-action="post-activity" data-id="' + esc(post.id) + '" title="See who upvoted and replied">' +
+            ICONS.bell + '<span>Activity</span><span class="activity-count">' +
+              (score + (pv.comments || []).filter((comment) => !comment.deletedAt).length) + '</span>' +
           '</button>' +
           '<span class="spacer"></span>' +
           (deletable
@@ -2127,9 +2842,13 @@ import {
       submit.disabled = true;
       submit.classList.add('is-busy');
       try {
+        const replyTarget = state.replyTo ? findComment(state.replyTo) : null;
+        const post = state.postView && state.postView.post;
         await Store.addComment({
           postId: form.dataset.post,
           parentId: form.dataset.parent || null,
+          postAuthorUid: (post && post.authorUid) || '',
+          parentAuthorUid: (replyTarget && replyTarget.authorUid) || '',
           body: scan.cleanBody.trim(),
         });
         state.replyTo = null;
@@ -2159,6 +2878,7 @@ import {
             SECTIONS.map((section) => '<option value="' + section.id + '"' + (section.id === post.section ? ' selected' : '') + '>' + esc(section.name) + '</option>').join('') +
           '</select>' +
         '</label>' +
+        gamePickerHtml(post.game, 'edit') +
         '<label>Title<input name="title" minlength="3" maxlength="120" value="' + esc(post.title) + '" required></label>' +
         '<label>Your writing<textarea name="body" minlength="10" maxlength="20000" rows="10" required>' + esc(post.body) + '</textarea></label>' +
         '<p class="form-error" id="post-edit-error" role="alert"></p>' +
@@ -2169,12 +2889,14 @@ import {
 
     const form = panel.querySelector('#post-edit-form');
     const errorBox = panel.querySelector('#post-edit-error');
+    bindGamePicker(form, 'edit');
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const data = new FormData(form);
       const title = String(data.get('title') || '').trim();
       const body = String(data.get('body') || '').trim();
       const section = String(data.get('section') || '');
+      const game = cleanGame(data.get('game'));
       const scan = reviewContent({ title, body });
       if (scan.blocked) {
         errorBox.textContent = reviewMessage(scan);
@@ -2189,6 +2911,7 @@ import {
           title: scan.cleanTitle.trim(),
           body: scan.cleanBody.trim(),
           section,
+          game,
         });
         const index = state.posts.findIndex((entry) => entry.id === post.id);
         if (index !== -1) state.posts[index] = { ...state.posts[index], ...(updated || {}) };
@@ -2263,7 +2986,7 @@ import {
       await Store.deleteComment(id);
       state.postView.comments = (state.postView.comments || []).filter((comment) => comment.id !== id);
       renderPostView();
-      toast('Reply removed.', 'success');
+      toast('Reply removed permanently.', 'success');
     } catch (error) {
       toast(error.message || 'Could not delete that reply.', 'error');
     }
@@ -2640,7 +3363,10 @@ import {
         ? '<section class="panel moderation-panel">' +
             '<div class="panel-head"><h2 class="panel-title">Moderation</h2>' + ICONS.shield + '</div>' +
             '<p class="moderation-copy">Review reports from the community. You can resolve, dismiss or remove the content.</p>' +
-            '<button type="button" class="btn btn-ghost btn-block" data-action="moderation">Open queue</button>' +
+            '<div class="panel-actions">' +
+              '<button type="button" class="btn btn-ghost btn-block" data-action="moderation">Open queue</button>' +
+              '<button type="button" class="btn btn-ghost btn-block btn-sm" data-action="purge-deleted" title="Permanently remove posts and comments left behind by the old soft-delete flow">Purge old deleted content</button>' +
+            '</div>' +
           '</section>'
         : '') +
       '<section class="panel">' +
@@ -3113,7 +3839,7 @@ import {
 
     const paintBio = () => {
       bioCount.textContent = bioInput.value.length + ' / ' + BIO_LIMIT;
-      const result = reviewContent({ body: bioInput.value });
+      const result = reviewContent({ body: bioInput.value, surface: 'bio' });
       if (!bioInput.value.trim()) {
         bioScan.dataset.tone = 'idle';
         bioScanTitle.textContent = 'Inkwell is reading along';
@@ -3162,7 +3888,7 @@ import {
       errorBox.classList.remove('is-visible');
       const data = new FormData(form);
 
-      const scan = reviewContent({ body: bioInput.value });
+      const scan = reviewContent({ body: bioInput.value, surface: 'bio' });
       paintBio();
       if (scan.blocked) {
         showError(reviewMessage(scan));
@@ -3597,6 +4323,7 @@ import {
               '</label>'
           ).join('') +
         '</fieldset>' +
+        gamePickerHtml('', 'compose') +
         '<label>Title' +
           '<input name="title" minlength="3" maxlength="120" placeholder="Give it a title worth clicking…" required>' +
         '</label>' +
@@ -3623,6 +4350,7 @@ import {
     const scanCard = panel.querySelector('#scan-card');
     const scanTitle = panel.querySelector('.scan-title');
     const scanCopy = panel.querySelector('.scan-copy');
+    bindGamePicker(form, 'compose');
 
     const updateCount = () => {
       const words = textarea.value.trim() ? textarea.value.trim().split(/\s+/).length : 0;
@@ -3674,6 +4402,7 @@ import {
       const title = String(data.get('title') || '').trim();
       const body = String(data.get('body') || '').trim();
       const section = String(data.get('section') || '');
+      const game = cleanGame(data.get('game'));
       const submit = form.querySelector('button[type="submit"]');
 
       errorBox.classList.remove('is-visible');
@@ -3709,6 +4438,7 @@ import {
           section,
           title: cleanTitle,
           body: cleanBody,
+          game,
         });
         closeModal();
         toast(
@@ -3811,19 +4541,64 @@ import {
       return;
     }
 
+    const removedPost =
+      state.posts.find((post) => post.id === id) ||
+      (state.postView && state.postView.post && state.postView.post.id === id
+        ? state.postView.post
+        : null);
+    const wasPostPage = state.postViewId === id;
+
     try {
       await Store.deletePost(section, id);
-      toast('Post deleted. The shelf is yours again.', 'success');
-      if (state.postViewId === id) {
-        state.posts = state.posts.filter((post) => post.id !== id);
+      forgetPostLocally(removedPost);
+      toast('Post deleted permanently. The shelf is yours again.', 'success');
+      if (wasPostPage) {
         window.location.hash = '#/';
         render();
       } else {
         await loadPosts({ reset: true });
         render();
       }
+      loadStats().then(() => render());
     } catch (error) {
       toast(error.message || 'Could not delete that post.', 'error');
+    }
+  }
+
+  async function handlePurgeDeleted(button) {
+    const label = 'Purge old deleted content';
+    if (!button.dataset.armed) {
+      button.dataset.armed = '1';
+      button.classList.add('is-armed');
+      button.textContent = 'Click again to purge permanently';
+      window.setTimeout(() => {
+        if (!button.isConnected) return;
+        delete button.dataset.armed;
+        button.classList.remove('is-armed');
+        button.textContent = label;
+      }, 5000);
+      return;
+    }
+
+    delete button.dataset.armed;
+    button.disabled = true;
+    button.classList.remove('is-armed');
+    button.textContent = 'Purging…';
+    try {
+      const removed = await Store.purgeDeletedContent();
+      toast(
+        removed
+          ? 'Permanently removed ' + removed + ' deleted item' + (removed === 1 ? '' : 's') + '.'
+          : 'Nothing left to purge. The database is already clean.',
+        'success'
+      );
+      await loadPosts({ reset: true });
+      await loadStats();
+      render();
+    } catch (error) {
+      toast(error.message || 'Could not purge deleted content.', 'error');
+      button.disabled = false;
+      button.textContent = label;
     }
   }
 
@@ -3897,6 +4672,25 @@ import {
           renderFeed();
           break;
 
+        case 'search-game': {
+          const game = cleanGame(trigger.dataset.game);
+          if (!game) break;
+          state.query = game;
+          state.section = 'all';
+          state.mine = false;
+          state.profileView = null;
+          state.page = null;
+          const search = $('#search');
+          if (search) search.value = game;
+          if (window.location.hash && window.location.hash !== '#/') {
+            window.location.hash = '#/';
+          } else {
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          break;
+        }
+
         case 'clear-search': {
           state.query = '';
           const search = $('#search');
@@ -3961,6 +4755,7 @@ import {
           break;
 
         case 'logout':
+          clearActivity();
           await Store.logout();
           state.mine = false;
           toast('Logged out. Your stories will be here when you return.', 'info');
@@ -4040,12 +4835,24 @@ import {
           await openModerationQueue();
           break;
 
+        case 'notifications':
+          await openNotifications();
+          break;
+
+        case 'post-activity':
+          await openPostActivity();
+          break;
+
         case 'vote':
           await handleVote(trigger.dataset.id, trigger.dataset.section);
           break;
 
         case 'delete-post':
           await handleDelete(trigger);
+          break;
+
+        case 'purge-deleted':
+          await handlePurgeDeleted(trigger);
           break;
 
         case 'retry':
