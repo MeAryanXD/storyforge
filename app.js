@@ -150,6 +150,7 @@ import {
   const TOKEN_KEY = 'storyforge.token';
   const usernamePattern = /^[A-Za-z0-9_-]{3,24}$/;
   const FEED_PAGE_SIZE = 12;
+  const FEED_CACHE_TTL = 5 * 60 * 1000;
 
   // Owners. The public profile name is the source of truth, so the badge and
   // Firestore rules stay in sync even if an email changes. Both accounts get
@@ -353,6 +354,10 @@ import {
      State
      ------------------------------------------------------------------------ */
 
+  let routeLoadToken = 0;
+  let routeNavToken = 0;
+  const prefetching = new Set();
+
   const state = {
     ready: false,
     backend: 'none',
@@ -369,6 +374,9 @@ import {
     stats: { posts: 0, profiles: 0 },
     statsFetchedAt: 0,
     feedMarkup: '',
+    feedCache: new Map(),
+    scrollPositions: new Map(),
+    activeRouteKey: '',
     profileView: null,
     postViewId: null,
     postView: null,
@@ -1351,10 +1359,59 @@ import {
     return {};
   }
 
+  function feedCacheKey() {
+    if (state.profileView) {
+      const name = state.profileView === 'me'
+        ? ((state.user && state.user.username) || 'me')
+        : state.profileView;
+      return 'profile:' + String(name).toLowerCase();
+    }
+    if (state.mine) {
+      return 'mine:' + (state.user ? (state.user.uid || state.user.username) : 'guest');
+    }
+    if (state.section !== 'all') return 'section:' + state.section;
+    return 'all';
+  }
+
+  function rememberFeed(key, posts, cursor, hasMore) {
+    state.feedCache.set(key, {
+      posts: posts.slice(),
+      cursor: cursor || null,
+      hasMore: Boolean(hasMore),
+      savedAt: Date.now(),
+    });
+  }
+
+  function applyCachedFeed(entry) {
+    state.posts = entry.posts.slice();
+    state.postsCursor = entry.cursor || null;
+    state.postsHasMore = Boolean(entry.hasMore);
+  }
+
+  /** Keep cached shelves in sync after a vote or an edit. */
+  function updateCachedPost(post) {
+    if (!post || !post.id) return;
+    state.feedCache.forEach((entry) => {
+      const index = entry.posts.findIndex((item) => item.id === post.id);
+      if (index !== -1) entry.posts[index] = { ...entry.posts[index], ...post };
+    });
+  }
+
+  function removeCachedPost(id) {
+    state.feedCache.forEach((entry) => {
+      entry.posts = entry.posts.filter((post) => post.id !== id);
+    });
+  }
+
+  function invalidateFeedCache() {
+    state.feedCache.clear();
+  }
+
   async function loadPosts(options) {
     const opts = options || {};
     const append = Boolean(opts.append) && Boolean(state.postsCursor) && !opts.reset;
     const scope = feedScope();
+    const key = feedCacheKey();
     const result = await Store.listPosts({
       limit: FEED_PAGE_SIZE,
       cursor: append ? state.postsCursor : null,
@@ -1362,16 +1419,22 @@ import {
       section: scope.section || null,
     });
 
+    // A newer route started while this request was in flight. Drop the stale
+    // answer instead of letting it overwrite the shelf the user is on.
+    if (opts.token && opts.token !== routeLoadToken) return false;
+
+    let nextPosts = result.posts;
     if (append) {
       const seen = new Set(state.posts.map((post) => post.id));
-      state.posts = state.posts.concat(result.posts.filter((post) => !seen.has(post.id)));
-    } else {
-      state.posts = result.posts;
+      nextPosts = state.posts.concat(result.posts.filter((post) => !seen.has(post.id)));
     }
 
+    state.posts = nextPosts;
     state.postsCursor = result.cursor || null;
     state.postsHasMore = Boolean(result.hasMore) && !scope.authorUid && !scope.section;
     await ensureProfilesForPosts(result.posts);
+    rememberFeed(key, nextPosts, state.postsCursor, state.postsHasMore);
+    return true;
   }
 
   async function loadStats(options) {
@@ -1396,7 +1459,54 @@ import {
     }
   }
 
+  /** Warm one section shelf in the background. De-duplicates in-flight work. */
+  function prefetchSection(id) {
+    if (!id || id === 'all' || state.backend === 'none') return;
+    const key = 'section:' + id;
+    if (state.feedCache.has(key) || prefetching.has(key)) return;
+    prefetching.add(key);
+    Store.listPosts({
+      limit: FEED_PAGE_SIZE,
+      cursor: null,
+      authorUid: null,
+      section: id,
+    })
+      .then(async (result) => {
+        if (!result || state.feedCache.has(key)) return;
+        await ensureProfilesForPosts(result.posts);
+        if (state.feedCache.has(key)) return;
+        rememberFeed(key, result.posts, null, false);
+      })
+      .catch(() => {
+        /* prefetch is an optimisation; ignore failures */
+      })
+      .then(() => prefetching.delete(key));
+  }
+
+  /** Hovering or focusing a shelf warms it before the click lands. */
+  function onSectionIntent(event) {
+    const target = event.target;
+    const button = target && target.closest && target.closest('[data-action="section"]');
+    if (!button) return;
+    prefetchSection(button.dataset.section);
+  }
+
+  /** Warm the other section shelves so the first switch feels immediate. */
+  function prefetchSections() {
+    if (state.backend === 'none') return;
+    const connection = navigator.connection;
+    if (connection && (connection.saveData || /(^|-)2g$/.test(connection.effectiveType || ''))) return;
+
+    const run = () => SECTIONS.forEach((section) => prefetchSection(section.id));
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, { timeout: 2500 });
+    } else {
+      window.setTimeout(run, 800);
+    }
+  }
+
   async function loadRouteData() {
+    const token = ++routeLoadToken;
     if (state.backend === 'none') {
       state.posts = [];
       return;
@@ -1415,14 +1525,35 @@ import {
           ? (state.user && state.user.username)
           : state.profileView;
         if (name) await ensureProfile(name);
+        if (token !== routeLoadToken) return;
       }
       if (state.postViewId) {
         await loadPostView(state.postViewId);
+        if (token !== routeLoadToken) return;
       } else {
-        await loadPosts({ reset: true });
+        const cached = state.feedCache.get(feedCacheKey());
+        if (cached) {
+          // Paint the remembered shelf straight away, then revalidate quietly
+          // if it has aged. The page never waits on the network twice.
+          applyCachedFeed(cached);
+          state.loadError = '';
+          if (Date.now() - cached.savedAt < FEED_CACHE_TTL) return;
+          loadPosts({ reset: true, token })
+            .then((applied) => {
+              if (!applied || token !== routeLoadToken) return;
+              render();
+            })
+            .catch(() => {
+              /* keep the cached shelf if the refresh fails */
+            });
+          return;
+        }
+        const applied = await loadPosts({ reset: true, token });
+        if (!applied || token !== routeLoadToken) return;
       }
       state.loadError = '';
     } catch (error) {
+      if (token !== routeLoadToken) return;
       state.posts = [];
       state.loadError = error.message;
     }
@@ -1431,6 +1562,7 @@ import {
   async function boot() {
     bindEvents();
     parseRoute();
+    state.activeRouteKey = currentRouteKey();
     await chooseBackend();
     await restoreSession();
 
@@ -1461,6 +1593,7 @@ import {
           return;
         }
         clearActivity();
+        invalidateFeedCache();
         loadRouteData()
           .then(() => {
             render();
@@ -1479,6 +1612,7 @@ import {
     scheduleActivityBadge();
     document.body.classList.remove('is-loading');
     document.dispatchEvent(new Event('storyforge:ready'));
+    prefetchSections();
   }
 
   /* ------------------------------------------------------------------------
@@ -2944,6 +3078,8 @@ import {
         if (state.postView && state.postView.post && state.postView.post.id === post.id) {
           state.postView.post = { ...state.postView.post, ...(updated || {}) };
         }
+        if (post.section !== section) invalidateFeedCache();
+        else updateCachedPost(updated);
         closeModal();
         render();
         toast(scan.changed ? 'Post updated. Inkwell softened a word or two.' : 'Post updated.', 'success');
@@ -3423,6 +3559,11 @@ import {
      Routing
      ------------------------------------------------------------------------ */
 
+  function currentRouteKey() {
+    const hash = window.location.hash;
+    return hash && hash.indexOf('#/') === 0 ? hash : '#/';
+  }
+
   function parseRoute() {
     const raw = window.location.hash;
     if (!raw || raw.indexOf('#/') !== 0) return;
@@ -3492,16 +3633,31 @@ import {
 
   async function onRouteChange() {
     if (window.location.hash.indexOf('#/') !== 0) return;
+    const navToken = ++routeNavToken;
+
+    // Remember where the route we are leaving was, then restore the position
+    // for the route we are entering. New routes start at the top.
+    const previousKey = state.activeRouteKey || currentRouteKey();
+    state.scrollPositions.set(previousKey, window.scrollY);
+
     parseRoute();
     closeModal();
     if (state.ready) {
       await loadRouteData();
+      if (navToken !== routeNavToken) return;
       render();
       loadStats().then((changed) => {
         if (changed) renderStatsSurfaces();
       });
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    const nextKey = currentRouteKey();
+    state.activeRouteKey = nextKey;
+    const top = state.scrollPositions.has(nextKey) ? state.scrollPositions.get(nextKey) : 0;
+    window.requestAnimationFrame(() => {
+      if (state.activeRouteKey !== nextKey) return;
+      window.scrollTo({ top, behavior: 'instant' });
+    });
   }
 
   function openProfile(username) {
@@ -4490,12 +4646,20 @@ import {
               : ''),
           'success'
         );
-        await loadPosts();
+        // Point at the section before fetching so the fresh page is cached
+        // under the shelf the writer is about to land on.
         state.query = '';
         const search = $('#search');
         if (search) search.value = '';
         state.section = section;
         state.mine = false;
+        state.profileView = null;
+        state.page = null;
+        invalidateFeedCache();
+        await loadPosts({ reset: true });
+        // The fresh story is at the top of its shelf, so land there instead of
+        // restoring an older scroll position for that section.
+        state.scrollPositions.set('#/s/' + section, 0);
         if (window.location.hash !== '#/s/' + section) {
           goToSection(section);
         } else {
@@ -4508,6 +4672,7 @@ import {
             window.setTimeout(() => card.classList.remove('is-new'), 2400);
           }
         }, 60);
+        window.setTimeout(prefetchSections, 1200);
       } catch (error) {
         showError(error.message || 'Could not publish that. Try again.');
       } finally {
@@ -4591,6 +4756,7 @@ import {
       if (state.postView && state.postView.post && state.postView.post.id === id) {
         state.postView.post = { ...state.postView.post, ...updated };
       }
+      updateCachedPost(updated);
       refreshVoteSurfaces(id);
       renderSidebar();
       renderHero();
@@ -4632,6 +4798,7 @@ import {
     try {
       await Store.deletePost(section, id);
       forgetPostLocally(removedPost);
+      removeCachedPost(id);
       toast('Post deleted permanently. The shelf is yours again.', 'success');
       if (wasPostPage) {
         window.location.hash = '#/';
@@ -4675,8 +4842,9 @@ import {
           : 'Nothing left to purge. The database is already clean.',
         'success'
       );
+      invalidateFeedCache();
       await loadPosts({ reset: true });
-      await loadStats();
+      await loadStats({ force: true });
       render();
     } catch (error) {
       toast(error.message || 'Could not purge deleted content.', 'error');
@@ -4722,6 +4890,14 @@ import {
         sessionStorage.setItem('storyforge.banner.dismissed', '1');
         renderStatusBanner();
       });
+    }
+
+    // Warm a shelf as soon as the pointer or keyboard focus reaches its tab.
+    const sectionBar = $('#section-bar');
+    if (sectionBar) {
+      sectionBar.addEventListener('pointerenter', onSectionIntent, true);
+      sectionBar.addEventListener('focusin', onSectionIntent);
+      sectionBar.addEventListener('touchstart', onSectionIntent, { passive: true });
     }
   }
 

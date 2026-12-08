@@ -383,6 +383,13 @@ These are the limits that keep the free plan comfortable:
   so they never trigger a second full feed render.
 - **Each route paints once.** Route data loads before a single render, and unchanged feed markup is
   skipped, so card entry animations do not replay when you navigate or vote.
+- **Section shelves are cached for five minutes.** Switching between All Stories, Poetry, Fan Fiction
+  and the other shelves re-uses the shelf you already saw instead of re-reading Firestore. Hovering or
+  focusing a tab warms it in the background, and the other shelves are warmed once the page is idle.
+  A stale shelf still paints instantly and then revalidates quietly.
+- **Scroll positions are remembered per route.** Going back to All Stories returns you where you were
+  instead of jumping to the top; newly opened routes start at the top. Publishing a story lands at the
+  top of its shelf so the new card is visible.
 - **Writes are small.** Votes change one map key plus the cached score. Edits touch only the fields
   that changed, and deleting a story removes its document and comments instead of keeping a hidden
   copy forever.
