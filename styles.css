@@ -1143,6 +1143,10 @@ code {
   background: rgba(255, 255, 255, 0.035);
   color: var(--muted);
   transition: color 0.16s, background 0.16s, border-color 0.16s, transform 0.16s;
+  /* Remove the tap delay and sticky hover on touch screens. */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
 }
 
 .vote-btn svg {
@@ -1150,11 +1154,9 @@ code {
   height: 17px;
 }
 
-.vote-btn:hover {
-  color: #fff;
-  border-color: rgba(167, 139, 250, 0.5);
-  background: rgba(124, 58, 237, 0.18);
-  transform: translateY(-1px);
+.vote-btn:active {
+  transform: scale(0.9);
+  transition-duration: 0.06s;
 }
 
 .vote-btn.is-voted {
@@ -1171,8 +1173,19 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
-.post-card:hover .score {
-  color: #fff;
+/* Hover effects only where a real pointer exists. On phones :hover sticks
+   after a tap and makes the button look stuck or laggy. */
+@media (hover: hover) and (pointer: fine) {
+  .vote-btn:hover {
+    color: #fff;
+    border-color: rgba(167, 139, 250, 0.5);
+    background: rgba(124, 58, 237, 0.18);
+    transform: translateY(-1px);
+  }
+
+  .post-card:hover .score {
+    color: #fff;
+  }
 }
 
 .post-body {

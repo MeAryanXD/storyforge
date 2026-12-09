@@ -3816,6 +3816,11 @@ import {
         '<label>Password' +
           '<input type="password" name="password" autocomplete="' + (view === 'login' ? 'current-password' : 'new-password') + '" minlength="' + (view === 'login' ? '1' : '8') + '" maxlength="128" placeholder="' + (view === 'login' ? 'Your password' : 'At least 8 characters') + '" required>' +
         '</label>' +
+        (view === 'signup'
+          ? '<label>Retype password' +
+              '<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Retype your password" required>' +
+            '</label>'
+          : '') +
         (view === 'login'
           ? '<button type="button" class="link-btn" id="forgot-password">Forgot your password?</button>'
           : '') +
@@ -3879,6 +3884,7 @@ import {
       const identifier = String(data.get('username') || '').trim();
       const email = String(data.get('email') || '').trim();
       const password = String(data.get('password') || '');
+      const confirmPassword = String(data.get('confirmPassword') || '');
       const submit = form.querySelector('button[type="submit"]');
 
       errorBox.classList.remove('is-visible');
@@ -3894,6 +3900,10 @@ import {
         }
         if (password.length < 8) {
           showError('Password must be at least 8 characters.');
+          return;
+        }
+        if (confirmPassword !== password) {
+          showError('Those passwords do not match. Please retype them.');
           return;
         }
         const terms = form.querySelector('input[name="terms"]');
@@ -4736,7 +4746,35 @@ import {
     });
   }
 
-  async function handleVote(id, section) {
+  // Votes paint instantly and queue one write at a time per post, so a tap on a
+  // phone never waits for Firestore and quick taps can never land out of order.
+  const voteJobs = new Map();
+
+  function optimisticVote(post, next) {
+    const key = state.user ? state.user.uid || state.user.username : '';
+    const votes = { ...(post.votes || {}) };
+    if (key) {
+      if (next === 1) votes[key] = 1;
+      else delete votes[key];
+    }
+    const score = Object.values(votes).reduce((total, value) => total + Number(value || 0), 0);
+    return { votes, score };
+  }
+
+  function storeVotePost(id, patch) {
+    const index = state.posts.findIndex((entry) => entry.id === id);
+    if (index !== -1) state.posts[index] = { ...state.posts[index], ...patch };
+    if (state.postView && state.postView.post && state.postView.post.id === id) {
+      state.postView.post = { ...state.postView.post, ...patch };
+    }
+    const current = index !== -1
+      ? state.posts[index]
+      : (state.postView && state.postView.post);
+    if (current && current.id === id) updateCachedPost(current);
+    refreshVoteSurfaces(id);
+  }
+
+  function handleVote(id, section) {
     const post = state.posts.find((entry) => entry.id === id) ||
       (state.postView && state.postView.post && state.postView.post.id === id ? state.postView.post : null);
     if (!post) return;
@@ -4748,21 +4786,49 @@ import {
 
     const current = myVoteFor(post);
     const next = current === 1 ? 0 : 1;
+    const baseline = { votes: { ...(post.votes || {}) }, score: scoreOf(post), myVote: current };
 
+    // Paint the new state immediately; the network catches up in the background.
+    const optimistic = optimisticVote(post, next);
+    storeVotePost(id, { votes: optimistic.votes, score: optimistic.score, myVote: next });
+
+    const job = voteJobs.get(id);
+    if (job) {
+      // A write is already in flight. Record the newest desired state and let
+      // the running loop send it once the current write settles.
+      job.desired = next;
+      return;
+    }
+    voteJobs.set(id, { desired: next, baseline });
+    void flushVotes(section, id);
+  }
+
+  async function flushVotes(section, id) {
+    const job = voteJobs.get(id);
+    if (!job) return;
     try {
-      const updated = await Store.vote(section, id, next);
-      const index = state.posts.findIndex((entry) => entry.id === id);
-      if (index !== -1) state.posts[index] = { ...state.posts[index], ...updated };
-      if (state.postView && state.postView.post && state.postView.post.id === id) {
-        state.postView.post = { ...state.postView.post, ...updated };
+      while (job.desired !== null) {
+        const target = job.desired;
+        job.desired = null;
+        let updated;
+        try {
+          updated = await Store.vote(section, id, target);
+        } catch (error) {
+          if (job.desired !== null) continue; // a newer tap superseded this write
+          throw error;
+        }
+        if (job.desired !== null) continue; // merge only the newest write
+        storeVotePost(id, updated);
+        renderSidebar();
+        renderHero();
+        toast(target === 1 ? 'Upvoted. Thanks for the lift.' : 'Upvote removed.', 'success');
       }
-      updateCachedPost(updated);
-      refreshVoteSurfaces(id);
-      renderSidebar();
-      renderHero();
-      toast(next === 1 ? 'Upvoted. Thanks for the lift.' : 'Upvote removed.', 'success');
     } catch (error) {
+      // Put back the last confirmed state if the write was rejected.
+      storeVotePost(id, job.baseline);
       toast(error.message || 'Could not register that vote.', 'error');
+    } finally {
+      voteJobs.delete(id);
     }
   }
 
