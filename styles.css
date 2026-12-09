@@ -1858,6 +1858,7 @@ code {
   place-items: center;
   padding: 22px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: rgba(4, 5, 10, 0.72);
   backdrop-filter: blur(7px);
   -webkit-backdrop-filter: blur(7px);
@@ -1874,6 +1875,7 @@ code {
   width: min(600px, 100%);
   max-height: calc(100vh - 44px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 28px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-xl);

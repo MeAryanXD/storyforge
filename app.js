@@ -3705,9 +3705,29 @@ import {
     const overlay = root.firstElementChild;
     const panel = overlay.firstElementChild;
 
-    overlay.addEventListener('click', (event) => {
-      if (event.target === overlay) closeModal();
-    });
+    // Close on a real backdrop tap only. A tap that starts inside the sheet and
+    // ends on the backdrop (common when the phone keyboard shifts the layout)
+    // must never dismiss the form mid-typing, and neither should a scrollbar drag.
+    if (config.dismissible !== false) {
+      const openedAt = (window.performance && performance.now) ? performance.now() : Date.now();
+      let downOnOverlay = false;
+      let downX = 0;
+      let downY = 0;
+      overlay.addEventListener('pointerdown', (event) => {
+        downOnOverlay = event.target === overlay;
+        downX = event.clientX;
+        downY = event.clientY;
+      });
+      overlay.addEventListener('click', (event) => {
+        // A drag that starts on a field and ends on the dim area reports the
+        // overlay as its click target; only a press that began there counts.
+        if (!downOnOverlay || event.target !== overlay) return;
+        if (Math.abs(event.clientX - downX) > 8 || Math.abs(event.clientY - downY) > 8) return;
+        const now = (window.performance && performance.now) ? performance.now() : Date.now();
+        if (now - openedAt < 250) return; // ignore the tail of a double-click
+        closeModal();
+      });
+    }
 
     document.body.classList.add('modal-open');
     const focusTarget = panel.querySelector('input, textarea, select, button:not(.modal-x)') || panel;
@@ -3775,6 +3795,9 @@ import {
     );
   }
 
+  // In-memory only, so a mis-tap never makes the writer retype the whole form.
+  const authDraft = { username: '', email: '', password: '', confirmPassword: '' };
+
   function openAuth(mode, note) {
     if (state.backend === 'none') {
       openSetup();
@@ -3838,6 +3861,70 @@ import {
     const form = panel.querySelector('#auth-form');
     const errorBox = panel.querySelector('#auth-error');
 
+    // Restore anything typed if the sheet was dismissed or the tab was switched.
+    if (view === 'signup') {
+      if (authDraft.username) form.elements.username.value = authDraft.username;
+      if (authDraft.email) form.elements.email.value = authDraft.email;
+      if (form.elements.confirmPassword && authDraft.confirmPassword) {
+        form.elements.confirmPassword.value = authDraft.confirmPassword;
+      }
+    } else if (authDraft.email) {
+      form.elements.username.value = authDraft.email;
+    }
+    if (authDraft.password) form.elements.password.value = authDraft.password;
+
+    form.addEventListener('input', (event) => {
+      if (errorBox.classList.contains('is-visible')) errorBox.classList.remove('is-visible');
+      const name = event.target && event.target.name;
+      if (!name) return;
+      if (name === 'username') {
+        if (view === 'login') authDraft.email = event.target.value;
+        else authDraft.username = event.target.value;
+      } else if (name === 'email') {
+        authDraft.email = event.target.value;
+      } else if (name === 'password') {
+        authDraft.password = event.target.value;
+      } else if (name === 'confirmPassword') {
+        authDraft.confirmPassword = event.target.value;
+      }
+    });
+
+    // Enter steps to the next row instead of sending a half-finished form.
+    // Only the last row — or the submit button itself — actually submits.
+    const textFields = () => Array.from(form.elements).filter((field) =>
+      field.tagName === 'INPUT' &&
+      !field.disabled &&
+      ['checkbox', 'radio', 'file', 'hidden', 'submit', 'button', 'reset', 'image'].indexOf(field.type) === -1
+    );
+
+    form.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+      const field = event.target;
+      if (!field || field.tagName !== 'INPUT') return;
+
+      const list = textFields();
+      const index = list.indexOf(field);
+      if (index === -1) return;
+
+      event.preventDefault();
+      const next = list[index + 1];
+      if (next) {
+        next.focus();
+        try {
+          next.setSelectionRange(next.value.length, next.value.length);
+        } catch (error) {
+          /* email inputs do not expose a selection range */
+        }
+        return;
+      }
+
+      const submit = form.querySelector('button[type="submit"]');
+      if (!submit) return;
+      if (typeof form.requestSubmit === 'function') form.requestSubmit(submit);
+      else submit.click();
+    });
+
     const showError = (message) => {
       errorBox.textContent = message;
       errorBox.classList.add('is-visible');
@@ -3849,6 +3936,10 @@ import {
 
     async function afterAuth(isSignup, user) {
       closeModal();
+      authDraft.username = '';
+      authDraft.email = '';
+      authDraft.password = '';
+      authDraft.confirmPassword = '';
       try {
         await loadRouteData();
         render();
